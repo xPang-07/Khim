@@ -1,0 +1,1594 @@
+/* =========================================================
+   การตั้งค่า
+   ========================================================= */
+const CONFIG = {
+  // ใส่ URL ของ Edge Function หลังจาก deploy (ดูคู่มือใน README.md)
+  apiUrl: "https://dndqgwrpyeyfaqofpkrv.supabase.co/functions/v1/api",
+  timezone: "Asia/Bangkok",
+  sessionMinutes: 180,
+  wrongCodeMessage: "กรอกรหัสในโทรศัพท์อยู่ทุกวัน ไม่รู้รึ",
+
+  // ปฏิกิริยาเมื่อใส่รหัสผิด เพิ่มแอนิเมชันใหม่ได้ที่นี่
+  onWrongCode: [
+    (el) => {
+      el.classList.remove("shake");
+      void el.offsetWidth;
+      el.classList.add("shake");
+    },
+  ],
+};
+
+const ICON_PATHS = {
+  home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/>',
+  heart: '<path d="M12 20s-7.5-4.6-9.2-9.3C1.6 7.3 4 4.5 7 4.5c2 0 3.5 1.1 5 3 1.5-1.9 3-3 5-3 3 0 5.4 2.8 4.2 6.2C19.5 15.4 12 20 12 20Z"/>',
+  image: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 4 3.5 3-2.5 4 3.5"/>',
+  mail: '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="m3.5 7 8.5 6.5L20.5 7"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  left: '<path d="m14.5 5-7 7 7 7"/>', right: '<path d="m9.5 5 7 7-7 7"/>',
+  up: '<path d="m5 14.5 7-7 7 7"/>', down: '<path d="m5 9.5 7 7 7-7"/>',
+};
+const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[n] || ""}</svg>`;
+const plain = (t) => String(t ?? "").replace(/\s*[♡♥❤]\uFE0F?/g, "");
+
+const ACCENTS = {
+  pink: ["ชมพู", "#d98c94", "#b86a74", "#f4d6d6"],
+  lavender: ["ลาเวนเดอร์", "#a99bd1", "#7f6fb0", "#e5defa"],
+  sky: ["ฟ้า", "#7fb2d9", "#4f86b3", "#d6e8f6"],
+  mint: ["มินต์", "#7fc4ad", "#4f9a83", "#d5efe5"],
+  peach: ["พีช", "#e9a27a", "#c97a4d", "#fadfcf"],
+};
+const HOME_SECTIONS = {
+  counter: "นับวันที่อยู่ด้วยกัน",
+  countdown: "นับถอยหลังจดหมายฉบับถัดไป",
+  quote: "คำพูด / ข้อความพิเศษ",
+  memories: "ความทรงจำล่าสุด",
+  albums: "อัลบั้ม",
+  links: "ปุ่มลัดไปหน้าต่าง ๆ",
+};
+const DEFAULT_SETTINGS = {
+  site_title: "Pang & Khim", name_a: "Pang", name_b: "Khim", tagline: "",
+  welcome_eyebrow: "ยินดีต้อนรับกลับมา", welcome_title: "Pang & Khim", welcome_text: "",
+  hero_image: "", hero_layout: "center",
+  btn1_label: "จดหมาย", btn1_link: "#/letters", btn2_label: "อัลบั้ม", btn2_link: "#/albums",
+  together_since: "", quote_text: "", quote_by: "",
+  accent: "pink", hearts: true,
+  home_sections: [
+    { id: "counter", on: true }, { id: "countdown", on: true }, { id: "quote", on: true },
+    { id: "memories", on: true }, { id: "albums", on: true }, { id: "links", on: false },
+  ],
+  journey_hidden: true,
+  journey_message: "หน้านี้กำลังถูกสร้างอยู่ เร็ว ๆ นี้จะเปิดให้ดูนะ",
+};
+
+// โครงสร้างฟอร์มผู้ดูแล: แต่ละประเภทมีฟิลด์อะไรบ้าง
+const SCHEMA = {
+  chapter: {
+    label: "บทของเรา",
+    fields: [
+      { k: "title", t: "text", l: "ชื่อบท" },
+      { k: "description", t: "textarea", l: "คำอธิบาย" },
+    ],
+  },
+  memory: {
+    label: "ความทรงจำ",
+    fields: [
+      { k: "chapter_id", t: "select", l: "อยู่ในบท", o: "chapters" },
+      { k: "title", t: "text", l: "หัวข้อ" },
+      { k: "date", t: "date", l: "วันที่" },
+      { k: "location", t: "text", l: "สถานที่ (ถ้ามี)" },
+      { k: "description", t: "textarea", l: "ข้อความ" },
+      { k: "images", t: "gallery", l: "รูปภาพ" },
+    ],
+  },
+  album: {
+    label: "อัลบั้ม",
+    fields: [
+      { k: "title", t: "text", l: "ชื่ออัลบั้ม" },
+      { k: "description", t: "textarea", l: "คำอธิบาย" },
+      { k: "date", t: "date", l: "วันที่" },
+      { k: "cover", t: "image", l: "รูปปก" },
+      { k: "images", t: "gallery", l: "รูปภาพ" },
+    ],
+  },
+  letter: {
+    label: "จดหมาย",
+    fields: [
+      { k: "title", t: "text", l: "หัวจดหมาย" },
+      { k: "unlock_at", t: "datetime", l: "เวลาเปิด (เวลาประเทศไทย)", h: "เว้นว่าง = เปิดอ่านได้ทันที" },
+      { k: "cover", t: "image", l: "รูปปกซอง" },
+      { k: "content", t: "textarea", l: "เนื้อหาจดหมาย", big: true },
+      { k: "signature", t: "text", l: "ลงท้าย" },
+      { k: "published", t: "bool", l: "เผยแพร่" },
+    ],
+  },
+  settings: {
+    label: "หน้าแรกและธีม",
+    fields: [
+      { t: "heading", l: "ส่วนต้อนรับ (บนสุดของหน้าแรก)" },
+      { k: "welcome_eyebrow", t: "text", l: "ข้อความเล็กด้านบน" },
+      { k: "welcome_title", t: "text", l: "หัวข้อใหญ่" },
+      { k: "welcome_text", t: "textarea", l: "ข้อความต้อนรับ" },
+      { k: "hero_image", t: "image", l: "รูปหน้าแรก", h: "แนะนำรูปแนวตั้ง ใบหน้าอยู่กลางภาพ" },
+      { k: "hero_layout", t: "select", l: "รูปแบบการจัดวาง", o: [["center", "กลางหน้า (รูปอยู่บน)"], ["split", "รูปอยู่ข้างข้อความ"], ["cover", "รูปเต็มพื้นหลัง"]] },
+      { k: "btn1_label", t: "text", l: "ปุ่มที่ 1: ข้อความ", h: "เว้นว่าง = ไม่แสดงปุ่ม" },
+      { k: "btn1_link", t: "text", l: "ปุ่มที่ 1: ลิงก์", h: "หน้าในเว็บ เช่น #/albums หรือ https://..." },
+      { k: "btn2_label", t: "text", l: "ปุ่มที่ 2: ข้อความ" },
+      { k: "btn2_link", t: "text", l: "ปุ่มที่ 2: ลิงก์" },
+      { t: "heading", l: "ชื่อและวันสำคัญ" },
+      { k: "name_a", t: "text", l: "ชื่อคนที่ 1" },
+      { k: "name_b", t: "text", l: "ชื่อคนที่ 2" },
+      { k: "together_since", t: "date", l: "วันที่เริ่มคบกัน", h: "ใช้นับจำนวนวันที่อยู่ด้วยกัน" },
+      { t: "heading", l: "ส่วนต่าง ๆ ในหน้าแรก" },
+      { k: "home_sections", t: "sections", l: "เปิด/ปิดและเรียงลำดับ", h: "ติ๊กเพื่อแสดง ใช้ปุ่มลูกศรเพื่อเรียง" },
+      { k: "quote_text", t: "textarea", l: "คำพูด / ข้อความพิเศษ" },
+      { k: "quote_by", t: "text", l: "ชื่อผู้พูด (ถ้ามี)" },
+      { t: "heading", l: "ธีมและบรรยากาศ" },
+      { k: "accent", t: "select", l: "สีหลัก", o: Object.entries(ACCENTS).map(([k, v]) => [k, v[0]]) },
+      { k: "hearts", t: "bool", l: "แสดงหัวใจลอยในพื้นหลัง" },
+      { t: "heading", l: "ทั่วไป" },
+      { k: "site_title", t: "text", l: "ชื่อเว็บไซต์" },
+      { k: "tagline", t: "text", l: "ข้อความใต้ชื่อ (หน้าใส่รหัส)" },
+      { t: "heading", l: "หน้าเรื่องราวของเรา" },
+      { k: "journey_hidden", t: "bool", l: "ซ่อนหน้าเรื่องราวของเรา (กำลังสร้าง)" },
+      { k: "journey_message", t: "textarea", l: "ข้อความตอนที่หน้านี้ถูกซ่อน" },
+    ],
+  },
+  secret: {
+    label: "รหัสลับ",
+    fields: [{ k: "code", t: "text", l: "รหัสลับใหม่สำหรับเธอ" }],
+  },
+};
+
+/* =========================================================
+   ตัวช่วย
+   ========================================================= */
+const $ = (sel, root = document) => root.querySelector(sel);
+const view = $("#view");
+const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const SESSION_KEY = "ols_session_until";
+const ADMIN_KEY = "ols_admin_pass";
+
+let store = emptyStore();
+let entranceMode = "guest"; // "guest" หรือ "admin"
+let draft = null;           // ข้อมูลที่กำลังแก้ไขในหน้าผู้ดูแล
+
+let lastRefresh = 0;
+let lastHash = null;
+let toastTimer;
+
+function emptyStore() {
+  return {
+    settings: { ...DEFAULT_SETTINGS },
+    chapters: [], memories: [], albums: [], events: [], letters: [],
+  };
+}
+
+function esc(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function paragraphs(text) {
+  return esc(text)
+    .split(/\n{2,}/)
+    .map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`)
+    .join("");
+}
+
+function fmtDate(s) {
+  if (!s) return "";
+  const d = new Date(s.length === 10 ? `${s}T00:00:00+07:00` : s);
+  return d.toLocaleDateString("th-TH", { day: "numeric", month: "long", year: "numeric", timeZone: CONFIG.timezone });
+}
+
+function fmtDateTime(iso) {
+  return `${new Date(iso).toLocaleString("th-TH", {
+    day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: CONFIG.timezone,
+  })} น.`;
+}
+
+// แปลงเวลาเป็นค่าที่ช่อง datetime-local แสดงได้ (เวลาประเทศไทย)
+function toInputDateTime(iso) {
+  if (!iso) return "";
+  return new Date(iso)
+    .toLocaleString("sv-SE", { timeZone: CONFIG.timezone, hour12: false })
+    .slice(0, 16)
+    .replace(" ", "T");
+}
+
+function splitMs(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  return {
+    days: Math.floor(total / 86400),
+    hours: Math.floor((total % 86400) / 3600),
+    minutes: Math.floor((total % 3600) / 60),
+    seconds: total % 60,
+  };
+}
+
+function countdownHtml(iso) {
+  const r = splitMs(Date.parse(iso) - Date.now());
+  const pad = (n) => String(n).padStart(2, "0");
+  return `
+    <div class="countdown" data-countdown="${esc(iso)}">
+      <div><strong data-u="days">${r.days}</strong><span>วัน</span></div>
+      <div><strong data-u="hours">${pad(r.hours)}</strong><span>ชั่วโมง</span></div>
+      <div><strong data-u="minutes">${pad(r.minutes)}</strong><span>นาที</span></div>
+      <div><strong data-u="seconds">${pad(r.seconds)}</strong><span>วินาที</span></div>
+    </div>`;
+}
+
+function emptyState(text) {
+  return `<div class="empty">${esc(text)}</div>`;
+}
+
+function coverHtml(src, fallback) {
+  if (src) return `<div class="cover"><img src="${esc(src)}" alt="" loading="lazy" /></div>`;
+  return `<div class="cover" aria-hidden="true">${ic(fallback || "heart")}</div>`;
+}
+
+function setNotice(msg, isError = false) {
+  const t = $("#toast");
+  if (!t) return;
+  t.textContent = msg;
+  t.classList.toggle("error", isError);
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), isError ? 5000 : 2600);
+}
+
+function applyTheme() {
+  const s = store.settings, a = ACCENTS[s.accent] || ACCENTS.pink, st = document.documentElement.style;
+  st.setProperty("--rose", a[1]); st.setProperty("--rose-deep", a[2]); st.setProperty("--soft-pink", a[3]);
+  $("#hearts").hidden = s.hearts === false;
+  $("#brand").innerHTML = `${esc(plain(s.site_title))}${ic("heart")}`;
+  document.title = plain(s.site_title);
+}
+
+/* =========================================================
+   การเชื่อมต่อ API
+   ========================================================= */
+function adminPass() {
+  return sessionStorage.getItem(ADMIN_KEY) || undefined;
+}
+
+async function api(action, body = {}) {
+  const res = await fetch(CONFIG.apiUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, passcode: adminPass(), ...body }),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error || "เกิดข้อผิดพลาด กรุณาลองใหม่");
+  return json;
+}
+
+let loadedAdmin = false;
+
+async function loadData() {
+  loadedAdmin = routeParts()[0] === "admin";
+  const { rows = [] } = await api("list", { as_guest: !loadedAdmin });
+  const of = (kind) =>
+    rows.filter((r) => r.kind === kind).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+  const site = rows.find((r) => r.kind === "settings") || {};
+  store = {
+    settings: { ...DEFAULT_SETTINGS, ...site },
+    chapters: of("chapter"),
+    memories: of("memory"),
+    albums: of("album"),
+    events: of("event"),
+    letters: of("letter"),
+    raw: rows,
+  };
+}
+
+function itemsOf(kind) {
+  return { chapter: store.chapters, memory: store.memories,
+    album: store.albums, letter: store.letters }[kind] || [];
+}
+
+async function uploadImage(file) {
+  const { signedUrl, publicUrl } = await api("upload_url", { filename: file.name });
+  const res = await fetch(signedUrl, {
+    method: "PUT",
+    headers: { "Content-Type": file.type || "application/octet-stream" },
+    body: file,
+  });
+  if (!res.ok) throw new Error("อัปโหลดรูปไม่สำเร็จ");
+  return publicUrl;
+}
+
+/* =========================================================
+   การเข้าสู่ระบบ (ฝั่งเบราว์เซอร์ใช้แค่เก็บเวลาหมดอายุ)
+   ========================================================= */
+function hasSession() {
+  const until = Number(sessionStorage.getItem(SESSION_KEY));
+  return Number.isFinite(until) && until > Date.now();
+}
+
+function startSession() {
+  sessionStorage.setItem(SESSION_KEY, String(Date.now() + CONFIG.sessionMinutes * 60000));
+}
+
+function isAdminSession() {
+  return hasSession() && !!adminPass();
+}
+
+async function logout() {
+  sessionStorage.removeItem(SESSION_KEY);
+  sessionStorage.removeItem(ADMIN_KEY);
+  draft = null;
+  location.hash = "";
+  try { await loadData(); } catch { /* ใช้ข้อมูลเดิม */ }
+  renderApp();
+}
+
+// หน้าผู้ใช้แสดงข้อมูลเหมือนที่ผู้ชมเห็นจริง (ซ่อนที่ยังไม่เผยแพร่/ยังไม่ถึงเวลา) ส่วนห้องผู้ดูแลเห็นทั้งหมด
+async function onRoute() {
+  const adm = routeParts()[0] === "admin";
+  if (!adm) draft = null;
+  if (isAdminSession() && loadedAdmin !== adm) {
+    try { await loadData(); } catch { /* ใช้ข้อมูลเดิม */ }
+  }
+  renderApp();
+}
+
+/* =========================================================
+   หน้ารหัสลับ
+   ========================================================= */
+function renderEntrance() {
+  document.body.classList.remove("unlocking");
+  $("#site-header").hidden = true;
+  const isAdm = entranceMode === "admin";
+  const label = isAdm ? "รหัสผู้ดูแล" : "รหัสลับ";
+
+  view.innerHTML = `
+    <section class="entrance">
+      <div class="entrance-inner">
+        <p class="eyebrow">${isAdm ? "พื้นที่ของผู้ดูแล" : "เฉพาะสำหรับเธอ"}</p>
+        <h1 class="entrance-title">${esc(store.settings.site_title)}</h1>
+        <p class="lead center">${esc(store.settings.tagline)}</p>
+        <form class="entrance-form" id="code-form" autocomplete="off">
+          <label class="visually-hidden" for="code-input">${label}</label>
+          <input class="field" id="code-input" type="password" inputmode="numeric" ${isAdm ? 'maxlength="4" pattern="[0-9]{4}" title="รหัสผู้ดูแล 4 หลัก"' : ""} placeholder="${label}" required />
+          <button class="btn" id="code-submit" type="submit">เข้าสู่ระบบ</button>
+          <div class="feedback" id="feedback" role="status"></div>
+          <button class="link-btn" type="button" id="mode-toggle">
+            ${isAdm ? "← กลับไปหน้ารหัสลับ" : "เข้าสู่ระบบผู้ดูแล"}
+          </button>
+        </form>
+      </div>
+    </section>`;
+
+  $("#code-form").addEventListener("submit", onCodeSubmit);
+  $("#mode-toggle").addEventListener("click", () => {
+    entranceMode = isAdm ? "guest" : "admin";
+    renderEntrance();
+  });
+  $("#code-input").focus();
+}
+
+async function onCodeSubmit(e) {
+  e.preventDefault();
+  const input = $("#code-input");
+  const fb = $("#feedback");
+  const btn = $("#code-submit");
+  const guess = input.value.trim();
+  if (!guess) return;
+
+  btn.disabled = true;
+  fb.textContent = "กำลังตรวจสอบ...";
+  let ok = false;
+  try {
+    const res = entranceMode === "admin"
+      ? await api("check_admin", { passcode: guess })
+      : await api("check_code", { code: guess });
+    ok = !!res.ok;
+  } catch (err) {
+    fb.textContent = err instanceof TypeError
+      ? "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่"
+      : err.message;
+    btn.disabled = false;
+    return;
+  }
+  btn.disabled = false;
+
+  if (ok) {
+    startSession();
+    if (entranceMode === "admin") sessionStorage.setItem(ADMIN_KEY, guess);
+    document.body.classList.add("unlocking");
+    setTimeout(() => {
+      document.body.classList.remove("unlocking");
+      location.hash = entranceMode === "admin" ? "#/admin" : "#/home";
+      renderApp();
+    }, REDUCED_MOTION ? 50 : 1000);
+    return;
+  }
+
+  fb.textContent = CONFIG.wrongCodeMessage;
+  input.value = "";
+  input.focus();
+
+  const card = $(".entrance-inner");
+  CONFIG.onWrongCode.forEach((handler) => {
+    try { handler(card); } catch (err) { console.warn(err); }
+  });
+}
+
+/* =========================================================
+   การแสดงผลหลัก
+   ========================================================= */
+function routeParts() {
+  return location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+}
+
+function renderApp() {
+  applyTheme();
+  if (!hasSession()) {
+    renderEntrance();
+    return;
+  }
+
+  let [name = "home", kind, id] = routeParts();
+  if (name === "admin" && !kind) {
+    kind = "settings";
+    history.replaceState(null, "", "#/admin/settings");
+  }
+  const admin = isAdminSession();
+  $("#site-header").hidden = false;
+  $("#admin-link").hidden = !admin;
+  $("#logout-btn").hidden = false;
+  document.querySelectorAll(".site-nav a[data-route]").forEach((a) => {
+    a.classList.toggle("active", a.dataset.route === name);
+  });
+
+  let html;
+  if (name === "admin") {
+    html = admin ? renderAdmin(kind, id) : `<div class="empty">หน้านี้สำหรับผู้ดูแลเท่านั้น</div>`;
+  } else {
+    const renderers = { home: renderHome, journey: renderJourney, albums: renderAlbums, letters: renderLetters };
+    html = (renderers[name] || renderHome)();
+  }
+
+  const changed = location.hash !== lastHash;
+  lastHash = location.hash;
+  view.innerHTML = html;
+  if (changed) {
+    view.classList.remove("page-in");
+    void view.offsetWidth;
+    view.classList.add("page-in");
+    window.scrollTo({ top: 0, behavior: "auto" });
+    view.focus({ preventScroll: true });
+  }
+  if (name === "journey") observeTimeline();
+  if (name === "admin") $(".admin-tabs a.active")?.scrollIntoView({ inline: "center", block: "nearest" });
+}
+
+/* =========================================================
+   หน้าแรก
+   ========================================================= */
+function safeLink(l) { return /^(#\/|https?:\/\/)/.test(l || ""); }
+
+function daysTogether(since) {
+  if (!since) return null;
+  const d = Math.floor((Date.now() - Date.parse(`${since}T00:00:00+07:00`)) / 864e5);
+  return d >= 0 ? d + 1 : null;
+}
+
+function heroHtml() {
+  const s = store.settings, lay = ["split", "cover"].includes(s.hero_layout) ? s.hero_layout : "center";
+  const img = s.hero_image
+    ? lay === "cover" ? `<img class="hero-bg" src="${esc(s.hero_image)}" alt="" />` : `<img class="hero-photo" src="${esc(s.hero_image)}" alt="" />`
+    : "";
+  const btns = [[s.btn1_label, s.btn1_link, ""], [s.btn2_label, s.btn2_link, "ghost"]]
+    .filter(([t, l]) => t && safeLink(l))
+    .map(([t, l, c]) => `<a class="btn ${c}" href="${esc(l)}">${esc(t)}</a>`).join("");
+  return `
+    <section class="hero2 ${lay}">
+      ${img}
+      <div class="hero-copy">
+        ${s.welcome_eyebrow ? `<p class="eyebrow">${esc(s.welcome_eyebrow)}</p>` : ""}
+        ${s.name_a || s.name_b ? `<p class="names">${esc(s.name_a)} <span class="names-ic">${ic("heart")}</span> ${esc(s.name_b)}</p>` : ""}
+        <h1>${esc(plain(s.welcome_title))}</h1>
+        ${s.welcome_text ? `<p class="lead">${esc(s.welcome_text)}</p>` : ""}
+        ${btns ? `<div class="actions">${btns}</div>` : ""}
+      </div>
+    </section>`;
+}
+
+function homeSection(id) {
+  const s = store.settings;
+  const wrap = (inner) => `<section class="section-block">${inner}</section>`;
+  switch (id) {
+    case "counter": {
+      const n = daysTogether(s.together_since);
+      return n == null ? "" : wrap(`<div class="card counter"><p class="eyebrow">เราอยู่ด้วยกันมาแล้ว</p><strong class="big-num">${n.toLocaleString("th-TH")}</strong><span>วัน</span><p class="muted small-text">ตั้งแต่ ${esc(fmtDate(s.together_since))}</p></div>`);
+    }
+    case "countdown": {
+      const up = store.letters.filter((l) => l.locked && l.unlock_at).sort((a, b) => Date.parse(a.unlock_at) - Date.parse(b.unlock_at))[0];
+      return up ? wrap(`<div class="card"><p class="eyebrow">จดหมายฉบับถัดไป</p><h2>${esc(up.title)}</h2><p class="muted">เปิดวันที่ ${esc(fmtDateTime(up.unlock_at))}</p>${countdownHtml(up.unlock_at)}</div>`) : "";
+    }
+    case "quote":
+      return s.quote_text ? wrap(`<blockquote class="quote">${esc(s.quote_text)}${s.quote_by ? `<cite>— ${esc(s.quote_by)}</cite>` : ""}</blockquote>`) : "";
+    case "memories": {
+      const r = store.memories.slice().sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 3);
+      return r.length ? wrap(`<div class="section-head"><h2>ความทรงจำล่าสุด</h2></div><div class="grid">${r.map(memoryPreviewCard).join("")}</div>`) : "";
+    }
+    case "albums": {
+      const a = store.albums.slice(0, 2);
+      return a.length ? wrap(`<div class="section-head"><h2>อัลบั้ม</h2></div><div class="grid">${a.map((x) => `<a class="card event-card" href="#/albums">${coverHtml(x.cover || x.images?.[0]?.src || "", "heart")}<h3>${esc(x.title)}</h3><p class="meta">${(x.images || []).length} รูป</p></a>`).join("")}</div>`) : "";
+    }
+    case "links":
+      return wrap(`<div class="links">${[["#/letters", "จดหมาย"], ["#/journey", "เรื่องราวของเรา"], ["#/albums", "อัลบั้ม"]].map(([h, t]) => `<a class="card" href="${h}">${t}</a>`).join("")}</div>`);
+    default:
+      return "";
+  }
+}
+
+function renderHome() {
+  const order = Array.isArray(store.settings.home_sections) ? store.settings.home_sections : DEFAULT_SETTINGS.home_sections;
+  return heroHtml() + order.filter((x) => x.on).map((x) => homeSection(x.id)).join("");
+}
+
+function memoryPreviewCard(m) {
+  return `
+    <article class="card event-card">
+      ${coverHtml(m.images?.[0]?.src || "", "heart")}
+      <h3>${esc(m.title)}</h3>
+      <p class="meta">${esc(fmtDate(m.date))}</p>
+    </article>`;
+}
+
+/* =========================================================
+   เรื่องราวของเรา
+   ========================================================= */
+function renderJourney() {
+  const hidden = store.settings.journey_hidden !== false;
+  const admin = isAdminSession();
+  if (hidden && !admin) {
+    return `
+      <section class="section-head">
+        <p class="eyebrow">กำลังสร้างอยู่</p>
+        <h1>เรื่องราวของเรา</h1>
+      </section>
+      <div class="card construction">
+        <p class="lead">${esc(plain(store.settings.journey_message))}</p>
+        <p class="muted">กำลังรวบรวมทุกความทรงจำให้เป็นเรื่องราวที่สมบูรณ์ ขอบคุณที่รอนะ</p>
+      </div>`;
+  }
+  const banner = hidden && admin
+    ? `<div class="notice">หน้านี้ยังซ่อนจากผู้ชมอยู่ เปิดได้ที่ ผู้ดูแล > หน้าแรก</div>`
+    : "";
+  const chapters = store.chapters.map((c) => {
+    const memories = store.memories
+      .filter((m) => m.chapter_id === c.id)
+      .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+    const body = memories.length
+      ? `<div class="timeline">${memories.map(timelineItem).join("")}</div>`
+      : emptyState("ความทรงจำของบทนี้จะมาอยู่ตรงนี้");
+    return `
+      <section class="chapter">
+        <div class="section-head">
+          <p class="eyebrow">บท</p>
+          <h2>${esc(c.title)}</h2>
+          <p class="muted">${esc(c.description)}</p>
+        </div>
+        ${body}
+      </section>`;
+  }).join("");
+
+  return `
+    ${banner}
+    <section class="section-head">
+      <p class="eyebrow">เรื่องราวในหน้ากระดาษ</p>
+      <h1>เรื่องราวของเรา</h1>
+      <p class="lead">ตั้งแต่จุดเริ่มต้นจนถึงตอนนี้ และทุกอย่างที่ยังรอให้เกิดขึ้น</p>
+    </section>
+    ${chapters || emptyState("ยังไม่มีบท")}`;
+}
+
+function timelineItem(m) {
+  const photos = (m.images || [])
+    .map((img, i) => `<button type="button" data-photo-set="memory:${esc(m.id)}" data-index="${i}" aria-label="ดูรูปที่ ${i + 1}"><img src="${esc(img.src)}" alt="${esc(img.caption || m.title)}" loading="lazy" /></button>`)
+    .join("");
+  return `
+    <div class="timeline-item">
+      <article class="polaroid">
+        ${photos ? `<div class="photo-grid">${photos}</div>` : ""}
+        <h3 class="polaroid-title">${esc(m.title)}</h3>
+        <p class="meta">${esc(fmtDate(m.date))}${m.location ? ` · ${esc(m.location)}` : ""}</p>
+        ${m.description ? `<p class="polaroid-note">${esc(m.description)}</p>` : ""}
+      </article>
+    </div>`;
+}
+
+function observeTimeline() {
+  const items = document.querySelectorAll(".timeline-item");
+  if (REDUCED_MOTION || !("IntersectionObserver" in window)) {
+    items.forEach((el) => el.classList.add("in"));
+    return;
+  }
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((en) => {
+      if (en.isIntersecting) {
+        en.target.classList.add("in");
+        io.unobserve(en.target);
+      }
+    });
+  }, { threshold: 0.15 });
+  items.forEach((el) => io.observe(el));
+}
+
+/* =========================================================
+   อัลบั้มความทรงจำ
+   ========================================================= */
+function renderAlbums() {
+  const cards = store.albums.map((a) => `
+    <button class="card event-card album-card" type="button" data-album="${esc(a.id)}">
+      ${coverHtml(a.cover || a.images?.[0]?.src || "", "heart")}
+      <h3>${esc(a.title)}</h3>
+      <p class="meta">${esc(fmtDate(a.date))} · ${(a.images || []).length} รูป</p>
+      <p class="muted small-text">${esc(a.description || "")}</p>
+    </button>`).join("");
+
+  return `
+    <section class="section-head">
+      <p class="eyebrow">กรอบรูปเล็ก ๆ</p>
+      <h1>อัลบั้มความทรงจำ</h1>
+      <p class="lead">ภาพที่อยากเก็บไว้ใกล้ตัว</p>
+    </section>
+    ${cards ? `<div class="grid">${cards}</div>` : emptyState("อัลบั้มของเราจะมาอยู่ตรงนี้เร็ว ๆ นี้")}
+    <div id="album-detail" class="detail-slot"></div>`;
+}
+
+function showAlbum(id) {
+  const album = store.albums.find((a) => a.id === id);
+  const target = $("#album-detail");
+  if (!album || !target) return;
+  const photos = (album.images || [])
+    .map((img, i) => `<button type="button" data-photo-set="album:${esc(album.id)}" data-index="${i}" aria-label="ดูรูปที่ ${i + 1}"><img src="${esc(img.src)}" alt="${esc(img.caption || album.title)}" loading="lazy" /></button>`)
+    .join("");
+  target.innerHTML = `
+    <div class="section-head">
+      <h2>${esc(album.title)}</h2>
+      <p class="muted">${esc(album.description || "")}</p>
+    </div>
+    ${photos ? `<div class="photo-grid">${photos}</div>` : emptyState("ยังไม่มีรูปในอัลบั้มนี้")}`;
+  target.scrollIntoView({ behavior: REDUCED_MOTION ? "auto" : "smooth", block: "start" });
+}
+
+/* =========================================================
+   จดหมายรัก
+   ========================================================= */
+function allLetters() {
+  return store.letters.slice().sort((a, b) => Date.parse(a.unlock_at || 0) - Date.parse(b.unlock_at || 0));
+}
+
+function renderLetters() {
+  const letters = allLetters();
+  const body = letters.length
+    ? `<div class="letter-list">${letters.map(letterCard).join("")}</div>`
+    : emptyState("จดหมายของเราจะรอตรงนี้ ปิดผนึกไว้จนถึงวันของมัน");
+  return `
+    <section class="section-head">
+      <p class="eyebrow">ปิดผนึกด้วยความรัก</p>
+      <h1>จดหมาย</h1>
+      <p class="lead">แต่ละฉบับจะเปิดเมื่อถึงเวลาของมัน</p>
+    </section>
+    ${body}`;
+}
+
+function letterCard(l) {
+  const locked = !!l.locked;
+  const read = localStorage.getItem(`ols_read_${l.id}`) === "1";
+  const note = locked ? `เปิดวันที่ ${fmtDateTime(l.unlock_at)}` : read ? "อ่านแล้ว" : "แตะเพื่อเปิด";
+  return `
+    <div>
+      <button class="envelope" type="button" data-letter="${esc(l.id)}" ${locked ? "disabled" : ""}
+        aria-label="${locked ? "จดหมายที่ยังปิดผนึก" : "เปิดจดหมาย"}: ${esc(l.title)}">
+        <div class="envelope-body">
+          <div class="envelope-flap"></div>
+          <div class="envelope-seal" aria-hidden="true">${ic("heart")}</div>
+          <div class="envelope-label">${esc(l.title)}<span class="envelope-note">${esc(note)}</span></div>
+        </div>
+      </button>
+    </div>`;
+}
+
+// จดหมายเปิดเป็น popup ทีละฉบับ ปิดได้ด้วยปุ่มปิด, แตะพื้นหลัง หรือ Esc
+const modal = { el: $("#letter-modal"), body: $("#letter-body"), last: null };
+
+function openLetter(id, btn) {
+  const l = allLetters().find((x) => x.id === id);
+  if (!l || l.locked) return;
+  localStorage.setItem(`ols_read_${id}`, "1");
+  const show = () => {
+    modal.body.innerHTML = `
+      <h2 id="letter-title">${esc(l.title)}</h2>
+      ${l.content ? paragraphs(l.content) : `<p class="muted">จดหมายฉบับนี้กำลังเขียนอยู่ เร็ว ๆ นี้จะมาให้อ่าน</p>`}
+      ${l.signature ? `<p class="sign">${esc(l.signature)}</p>` : ""}`;
+    modal.last = btn || null;
+    modal.el.hidden = false;
+    modal.body.scrollTop = 0;
+    document.body.style.overflow = "hidden";
+    requestAnimationFrame(() => modal.el.classList.add("show"));
+    $("#letter-close").focus();
+  };
+  if (btn && !REDUCED_MOTION) {
+    btn.classList.add("open");
+    setTimeout(show, 650);
+  } else show();
+}
+
+function closeLetter() {
+  if (modal.el.hidden) return;
+  modal.el.classList.remove("show");
+  const done = () => {
+    modal.el.hidden = true;
+    document.body.style.overflow = "";
+    const b = modal.last;
+    if (b) {
+      b.classList.remove("open");
+      const n = b.querySelector(".envelope-note");
+      if (n) n.textContent = "อ่านแล้ว";
+      b.focus();
+    }
+  };
+  REDUCED_MOTION ? done() : setTimeout(done, 320);
+}
+
+/* =========================================================
+   หน้าผู้ดูแล (เวอร์ชันปรับปรุง: ทำงานในหน้าเดียว)
+   ========================================================= */
+const ADMIN_TABS = [
+  ["settings", "หน้าแรก"],
+  ["letter", "จดหมาย"],
+  ["chapter", "เรื่องราวของเรา"],
+  ["album", "อัลบั้ม"],
+  ["secret", "รหัสลับ"],
+];
+const tabActive = (k, kind) => (k === "chapter" ? ["chapter", "memory"].includes(kind) : kind === k);
+const RAW_KINDS = ["settings", "chapter", "memory", "album", "event", "letter"];
+const META_KEYS = ["id", "kind", "sort_order", "locked", "updated_at"];
+const SINGLETON_ID = { settings: "site", secret: "secret" };
+const ADMIN_UI = { view: "form", q: "" }; // view: form | sql
+
+const isSingleton = (kind) => kind in SINGLETON_ID;
+
+function rowData(row) {
+  return Object.fromEntries(Object.entries(row).filter(([k]) => !META_KEYS.includes(k)));
+}
+
+function structuredCloneSafe(v) {
+  return v === undefined ? v : JSON.parse(JSON.stringify(v));
+}
+
+function defaultFor(f) {
+  if (f.t === "bool") return ["published", "journey_hidden", "hearts"].includes(f.k);
+  if (f.t === "sections") return structuredCloneSafe(DEFAULT_SETTINGS.home_sections);
+  if (f.t === "gallery") return [];
+  if (f.t === "select") return f.o === "chapters" ? (store.chapters[0]?.id || "") : f.o[0];
+  if (f.t === "datetime") return null;
+  return "";
+}
+
+function newId(kind) {
+  return `${kind}-${Date.now().toString(36)}`;
+}
+
+function nextSort(kind) {
+  return Math.max(0, ...itemsOf(kind).map((i) => i.sort_order ?? 0)) + 1;
+}
+
+function makeDraft(kind, id) {
+  const cfg = SCHEMA[kind];
+  const isNew = id === "new";
+  let item = null;
+  if (kind === "settings") item = store.settings;
+  else if (kind !== "secret" && !isNew) item = itemsOf(kind).find((i) => i.id === id) || null;
+
+  const data = {};
+  cfg.fields.filter((f) => f.k).forEach((f) => {
+    data[f.k] = item && item[f.k] !== undefined ? structuredCloneSafe(item[f.k]) : defaultFor(f);
+  });
+  if (kind === "secret") data.code = "";
+
+  // เก็บฟิลด์ที่ฟอร์มไม่รู้จัก (เช่น ที่แก้ผ่านแท็บฐานข้อมูล) ไว้ ไม่ให้หายตอนบันทึก
+  const known = new Set(cfg.fields.map((f) => f.k));
+  const extra = {};
+  if (item) {
+    Object.keys(item).forEach((k) => {
+      if (!known.has(k) && !META_KEYS.includes(k)) extra[k] = item[k];
+    });
+  }
+
+  return {
+    kind,
+    id: isSingleton(kind) ? SINGLETON_ID[kind] : isNew ? newId(kind) : id,
+    isNew,
+    sort_order: item?.sort_order ?? (isNew ? nextSort(kind) : 0),
+    data,
+    extra,
+    dirty: false,
+  };
+}
+
+function collectData() {
+  const out = { ...draft.extra };
+  SCHEMA[draft.kind].fields.filter((f) => f.k).forEach((f) => {
+    out[f.k] = draft.data[f.k] ?? defaultFor(f);
+  });
+  return out;
+}
+
+function currentRow() {
+  const data = collectData();
+  return {
+    id: draft.id,
+    kind: draft.kind,
+    sort_order: draft.sort_order,
+    unlock_at: data.unlock_at || null,
+    published: data.published !== false,
+    data,
+  };
+}
+
+function sqlText(row) {
+  const q = (v) => (v === null || v === undefined || v === "" ? "NULL" : `'${String(v).replace(/'/g, "''")}'`);
+  const json = JSON.stringify(row.data, null, 2).replace(/'/g, "''");
+  return `-- แถวนี้จะถูกบันทึกลงตาราง content เป็น
+insert into content (id, kind, sort_order, unlock_at, published, data)
+values (
+  ${q(row.id)},
+  ${q(row.kind)},
+  ${Number(row.sort_order) || 0},
+  ${q(row.unlock_at)},
+  ${row.published ? "true" : "false"},
+  '${json}'
+)
+on conflict (kind, id) do update set
+  sort_order = excluded.sort_order,
+  unlock_at = excluded.unlock_at,
+  published = excluded.published,
+  data = excluded.data;`;
+}
+
+function markDirty() {
+  if (!draft) return;
+  draft.dirty = true;
+  const d = $("#dirty");
+  if (d) d.textContent = "ยังไม่ได้บันทึก";
+  if (ADMIN_UI.view === "sql") {
+    const p = $("#sql-pre");
+    if (p) p.textContent = sqlText(currentRow());
+  }
+}
+
+// เลือกเฉพาะ draft ที่ตรงกับหน้าที่เปิดอยู่ ไม่สร้างใหม่ทุกครั้ง
+function ensureDraft(kind, id) {
+  if (kind === "data") {
+    draft = null;
+    return;
+  }
+  if (isSingleton(kind)) {
+    if (!draft || draft.kind !== kind) draft = makeDraft(kind, SINGLETON_ID[kind]);
+    return;
+  }
+  if (!id) {
+    draft = null;
+    return;
+  }
+  if (!draft || draft.kind !== kind || draft.id !== id) draft = makeDraft(kind, id);
+}
+
+function renderAdmin(kind, id) {
+  const tabs = ADMIN_TABS.map(([k, label]) =>
+    `<a href="#/admin${k ? `/${k}` : ""}" class="${tabActive(k, kind) ? "active" : ""}">${label}</a>`).join("");
+  return `
+    <section class="admin">
+      <h1>ห้องผู้ดูแล</h1>
+      <nav class="admin-tabs" aria-label="หมวดผู้ดูแล">${tabs}</nav>
+      <div id="admin-body">${adminBodyHtml(kind, id)}</div>
+    </section>`;
+}
+
+function adminBodyHtml(kind, id) {
+  ensureDraft(kind, id);
+  if (!kind) return adminOverview();
+  if (kind === "data") return dataTabHtml(id);
+  if (!SCHEMA[kind]) return emptyState("ไม่พบหมวดนี้");
+  if (isSingleton(kind)) return `<div class="admin-edit" id="admin-edit">${editorHtml()}</div>`;
+
+  return `
+    <div class="admin-wrap ${draft ? "has-draft" : ""}">
+      ${["chapter", "memory"].includes(kind) ? journeyHeader(kind) : ""}
+      <div class="admin-toolbar">
+        <input class="field-in search" type="search" data-q value="${esc(ADMIN_UI.q)}" placeholder="ค้นหา..." aria-label="ค้นหาในหมวดนี้" />
+        <button class="btn small" type="button" data-act="new">+ เพิ่ม</button>
+      </div>
+      <div class="admin-split">
+        <div class="card admin-table-wrap" id="admin-table">${tableHtml(kind)}</div>
+        <div class="admin-edit" id="admin-edit">${editorHtml()}</div>
+      </div>
+    </div>`;
+}
+
+function journeyHeader(kind) {
+  const hidden = store.settings.journey_hidden !== false;
+  return `
+    <div class="journey-head">
+      <div class="card journey-bar">
+        <div>
+          <strong>หน้าเรื่องราวของเรา: ${hidden ? "ซ่อนอยู่" : "เปิดให้ผู้ชมดูแล้ว"}</strong>
+          <div class="muted small-text">${hidden ? "ผู้ชมจะเห็นข้อความว่ากำลังสร้างอยู่ แก้ข้อความได้ที่" : "ซ่อนได้ทุกเมื่อ แก้ข้อความตอนซ่อนได้ที่"} <a href="#/admin/settings">หน้าแรก</a></div>
+        </div>
+        <button class="btn small ${hidden ? "" : "ghost"}" type="button" data-act="journey-toggle">${hidden ? "เปิดหน้านี้" : "ซ่อนหน้านี้"}</button>
+      </div>
+      <div class="seg">
+        <a href="#/admin/chapter" class="${kind === "chapter" ? "on" : ""}">บท</a>
+        <a href="#/admin/memory" class="${kind === "memory" ? "on" : ""}">ความทรงจำ</a>
+      </div>
+    </div>`;
+}
+
+async function toggleJourney() {
+  const hidden = store.settings.journey_hidden !== false;
+  try {
+    await api("save", { kind: "settings", id: "site", sort_order: 0, data: { ...rowData(store.settings), journey_hidden: !hidden } });
+    await loadData();
+    refreshAdminBody();
+    setNotice(hidden ? "เปิดหน้าเรื่องราวของเรา ผู้ชมเห็นแล้ว" : "ซ่อนหน้าเรื่องราวของเรา");
+  } catch (err) {
+    setNotice(err.message, true);
+  }
+}
+
+function refreshAdminBody() {
+  const [, kind, id] = routeParts();
+  const el = $("#admin-body");
+  if (el) el.innerHTML = adminBodyHtml(kind, id);
+}
+
+function adminOverview() {
+  const counts = [
+    ["บทของเรา", "chapter", store.chapters.length],
+    ["ความทรงจำ", "memory", store.memories.length],
+    ["อัลบั้ม", "album", store.albums.length],
+    ["จดหมาย", "letter", store.letters.length],
+  ];
+  return `
+    <div class="grid stats">
+      ${counts.map(([label, k, n]) => `
+        <a class="card stat" href="#/admin/${k}"><strong>${n}</strong><span>${label}</span></a>`).join("")}
+    </div>
+    <p class="muted">กดการ์ดเพื่อเข้าหมวดนั้น ในหน้าหมวดจะเห็นทุกรายการในตาราง กดแถวเพื่อแก้ไขได้เลย</p>`;
+}
+
+function tableHtml(kind) {
+  const all = itemsOf(kind);
+  const q = ADMIN_UI.q.trim().toLowerCase();
+  const rows = all.filter((it) => !q || JSON.stringify(rowData(it)).toLowerCase().includes(q));
+  if (!all.length) return `<div class="empty-cta"><p class="muted">ยังไม่มีรายการ</p><button class="btn small" type="button" data-act="new">+ เพิ่มรายการแรก</button></div>`;
+  if (!rows.length) return `<p class="muted pad">ไม่พบรายการที่ค้นหา</p>`;
+  const has = (k) => SCHEMA[kind].fields.some((f) => f.k === k);
+  return `<ul class="li-list">${rows.map((it) => {
+    const idx = all.indexOf(it);
+    const sub = [it.date && fmtDate(it.date), it.unlock_at && `เปิด ${fmtDateTime(it.unlock_at)}`].filter(Boolean).join(" · ");
+    return `
+      <li class="li ${draft && draft.id === it.id ? "on" : ""}" data-select="${esc(it.id)}">
+        <div class="li-main"><strong>${esc(it.title || "(ไม่มีชื่อ)")}</strong>${sub ? `<span class="muted small-text">${esc(sub)}</span>` : ""}</div>
+        ${has("published") ? `<button class="pill ${it.published ? "on" : ""}" type="button" data-act="pub" data-id="${esc(it.id)}" aria-pressed="${!!it.published}">${it.published ? "เผยแพร่" : "ซ่อน"}</button>` : ""}
+        <div class="row-btns">
+          <button type="button" data-act="move" data-dir="-1" data-id="${esc(it.id)}" ${idx === 0 ? "disabled" : ""} aria-label="เลื่อนขึ้น">${ic("up")}</button>
+          <button type="button" data-act="move" data-dir="1" data-id="${esc(it.id)}" ${idx === all.length - 1 ? "disabled" : ""} aria-label="เลื่อนลง">${ic("down")}</button>
+        </div>
+      </li>`;
+  }).join("")}</ul>`;
+}
+
+function editorHtml() {
+  if (!draft) return `<div class="empty">เลือกรายการจากรายการ หรือกด "+ เพิ่ม"</div>`;
+  const cfg = SCHEMA[draft.kind], single = isSingleton(draft.kind);
+  return `
+    <form class="admin-form card" id="admin-form" onsubmit="return false">
+      <div class="ed-head">
+        ${single ? "" : `<button class="back" type="button" data-act="back">${ic("left")} กลับ</button>`}
+        <h2>${esc(cfg.label)}${draft.isNew ? " (ใหม่)" : ""}</h2>
+      </div>
+      ${cfg.fields.map((f) => fieldHtml(f, draft.data)).join("")}
+      ${single ? "" : `
+        <label class="af"><span class="af-label">ลำดับการแสดง</span><span class="af-hint">เลขน้อยแสดงก่อน หรือใช้ปุ่มลูกศรในรายการ</span>
+          <input class="field-in" type="number" inputmode="numeric" data-sort value="${draft.sort_order}" /></label>
+        <div class="danger-zone">
+          <button class="btn ghost" type="button" data-act="dup">คัดลอกรายการนี้</button>
+          ${draft.isNew ? "" : `<button class="btn ghost danger" type="button" data-act="delete">ลบรายการ</button>`}
+        </div>`}
+      <div class="ed-bar"><span id="dirty" class="dirty">${draft.dirty ? "ยังไม่ได้บันทึก" : ""}</span><button class="btn" type="button" data-act="save">บันทึก</button></div>
+    </form>`;
+}
+
+function backToList(kind) {
+  if (draft?.dirty && !confirm("มีการแก้ไขที่ยังไม่ได้บันทึก ต้องการออกไหม?")) return;
+  draft = null;
+  history.replaceState(null, "", `#/admin/${kind}`);
+  refreshAdminBody();
+}
+
+function optionsOf(f) {
+  return f.o === "chapters" ? store.chapters.map((c) => [c.id, c.title]) : f.o.map((x) => (Array.isArray(x) ? x : [x, x]));
+}
+
+function fieldHtml(f, d) {
+  const v = d[f.k];
+  const id = `f-${f.k}`;
+  const label = `<span class="af-label">${esc(f.l)}</span>${f.h ? `<span class="af-hint">${esc(f.h)}</span>` : ""}`;
+  switch (f.t) {
+    case "heading":
+      return `<h3 class="af-group">${esc(f.l)}</h3>`;
+    case "sections":
+      return `<div class="af">${label}<ol class="sec-list">${(v || []).map((x, i) => `
+        <li><label class="sw"><input type="checkbox" data-sec="${i}" ${x.on ? "checked" : ""} /><span>${esc(HOME_SECTIONS[x.id] || x.id)}</span></label>
+          <span class="row-btns">
+            <button type="button" data-act="img-up" data-k="${f.k}" data-idx="${i}" aria-label="เลื่อนขึ้น">${ic("up")}</button>
+            <button type="button" data-act="img-down" data-k="${f.k}" data-idx="${i}" aria-label="เลื่อนลง">${ic("down")}</button>
+          </span></li>`).join("")}</ol></div>`;
+    case "textarea":
+      return `<label class="af ${f.big ? "af-big" : ""}">${label}
+        <textarea class="field-area" id="${id}" data-k="${f.k}" rows="${f.big ? 12 : 3}">${esc(v ?? "")}</textarea></label>`;
+    case "select":
+      return `<label class="af">${label}
+        <select class="field-in" data-k="${f.k}">${optionsOf(f).map(([val, txt]) =>
+          `<option value="${esc(val)}" ${val === v ? "selected" : ""}>${esc(txt)}</option>`).join("")}</select></label>`;
+    case "datetime":
+      return `<label class="af">${label}
+        <input class="field-in" type="datetime-local" data-k="${f.k}" data-t="datetime" value="${toInputDateTime(v)}" /></label>`;
+    case "date":
+      return `<label class="af">${label}
+        <input class="field-in" type="date" data-k="${f.k}" value="${esc(v ?? "")}" /></label>`;
+    case "bool":
+      return `<label class="af check"><input type="checkbox" data-k="${f.k}" ${v ? "checked" : ""} /> ${esc(f.l)}</label>`;
+    case "image":
+      return `<div class="af">${label}
+        ${v ? `<img class="thumb" src="${esc(v)}" alt="" />
+               <button class="btn ghost small danger" type="button" data-act="img-clear" data-k="${f.k}">เอารูปออก</button>`
+            : `<p class="muted small-text">ยังไม่มีรูป</p>`}
+        <label class="upload">เลือกรูป
+          <input class="visually-hidden" type="file" accept="image/*" data-upload="${f.k}" /></label></div>`;
+    case "gallery": {
+      const imgs = v || [];
+      const rows = imgs.map((im, i) => `
+        <div class="gi">
+          <img src="${esc(im.src)}" alt="" />
+          <input class="field-in" data-k="${f.k}" data-idx="${i}" value="${esc(im.caption || "")}" placeholder="คำบรรยายรูป" />
+          <div class="row-btns">
+            <button type="button" data-act="img-up" data-k="${f.k}" data-idx="${i}" aria-label="เลื่อนขึ้น">${ic("up")}</button>
+            <button type="button" data-act="img-down" data-k="${f.k}" data-idx="${i}" aria-label="เลื่อนลง">${ic("down")}</button>
+            <button type="button" class="danger" data-act="img-del" data-k="${f.k}" data-idx="${i}">ลบ</button>
+          </div>
+        </div>`).join("");
+      return `<div class="af">${label}
+        <div class="gallery-edit">${rows || `<p class="muted small-text">ยังไม่มีรูป</p>`}</div>
+        <label class="upload">+ เพิ่มรูป (เลือกได้หลายรูป)
+          <input class="visually-hidden" type="file" accept="image/*" multiple data-upload-gallery="${f.k}" /></label></div>`;
+    }
+    default:
+      return `<label class="af">${label}
+        <input class="field-in" type="text" data-k="${f.k}" value="${esc(v ?? "")}" /></label>`;
+  }
+}
+
+function rerenderEditor() {
+  const el = $("#admin-edit");
+  if (el && draft) {
+    el.innerHTML = editorHtml();
+    markDirty();
+  }
+}
+
+function onAdminInput(e) {
+  const el = e.target;
+  if (el.hasAttribute("data-q")) {
+    ADMIN_UI.q = el.value;
+    const [, kind] = routeParts();
+    const t = $("#admin-table");
+    if (t && kind) t.innerHTML = tableHtml(kind);
+    return;
+  }
+  if (!draft || el.type === "file") return;
+  if (el.hasAttribute("data-sort")) {
+    draft.sort_order = Number(el.value) || 0;
+  } else {
+    if (el.dataset.sec !== undefined) {
+      draft.data.home_sections[Number(el.dataset.sec)].on = el.checked;
+      return markDirty();
+    }
+    const k = el.dataset.k;
+    if (!k) return;
+    if (el.dataset.idx !== undefined) draft.data[k][Number(el.dataset.idx)].caption = el.value;
+    else if (el.dataset.t === "datetime") draft.data[k] = el.value ? `${el.value}:00+07:00` : null;
+    else if (el.type === "checkbox") draft.data[k] = el.checked;
+    else draft.data[k] = el.value;
+  }
+  markDirty();
+}
+
+async function onAdminFile(el) {
+  const files = [...el.files];
+  if (!files.length || !draft) return;
+  setNotice("กำลังอัปโหลดรูป...");
+  try {
+    if (el.dataset.upload) {
+      draft.data[el.dataset.upload] = await uploadImage(files[0]);
+    } else {
+      const k = el.dataset.uploadGallery;
+      draft.data[k] = draft.data[k] || [];
+      for (const f of files) {
+        draft.data[k].push({ src: await uploadImage(f), caption: "" });
+      }
+    }
+    rerenderEditor();
+    setNotice("อัปโหลดรูปแล้ว กดบันทึกเพื่อเก็บการเปลี่ยนแปลง");
+  } catch (err) {
+    setNotice(err.message, true);
+  }
+  el.value = "";
+}
+
+function swap(arr, a, b) {
+  [arr[a], arr[b]] = [arr[b], arr[a]];
+}
+
+async function onAdminClick(e) {
+  const t = e.target;
+  const act = t.closest("[data-act]");
+  if (act) return handleAct(act);
+
+  const vb = t.closest("[data-view-set]");
+  if (vb) {
+    ADMIN_UI.view = vb.dataset.viewSet;
+    return refreshAdminBody();
+  }
+
+  const row = t.closest("[data-select]");
+  if (row) return selectItem(routeParts()[1], row.dataset.select);
+}
+
+async function handleAct(btn) {
+  const act = btn.dataset.act;
+  const [, kind] = routeParts();
+
+  if (act === "save") return saveDraft();
+  if (act === "back") return backToList(kind);
+  if (act === "journey-toggle") return toggleJourney();
+  if (act === "dup") return duplicateDraft();
+  if (act === "delete") return deleteDraft();
+  if (act === "new") return selectItem(kind, "new");
+  if (act === "move") return moveItem(kind, btn.dataset.id, Number(btn.dataset.dir));
+  if (act === "pub") return togglePublished(kind, btn.dataset.id);
+  if (act === "raw-new") return selectItem("data", "new");
+  if (act === "raw-save") return rawSave();
+  if (act === "raw-delete") return rawDelete(btn.dataset.kind, btn.dataset.id);
+
+  if (!draft) return;
+  const k = btn.dataset.k;
+  const idx = Number(btn.dataset.idx);
+  if (act === "img-clear") { draft.data[k] = ""; return rerenderEditor(); }
+  if (act === "img-del") { draft.data[k].splice(idx, 1); return rerenderEditor(); }
+  if (act === "img-up" && idx > 0) { swap(draft.data[k], idx, idx - 1); return rerenderEditor(); }
+  if (act === "img-down" && idx < draft.data[k].length - 1) { swap(draft.data[k], idx, idx + 1); return rerenderEditor(); }
+}
+
+function selectItem(kind, sel) {
+  if (draft?.dirty && !confirm("มีการแก้ไขที่ยังไม่ได้บันทึก ต้องการเปลี่ยนรายการไหม?")) return;
+  if (kind === "data") {
+    draft = null;
+    history.replaceState(null, "", `#/admin/data/${sel}`);
+  } else {
+    draft = makeDraft(kind, sel);
+    history.replaceState(null, "", `#/admin/${kind}/${draft.id}`);
+  }
+  refreshAdminBody();
+}
+
+async function afterChange() {
+  await loadData();
+  if (draft && !draft.dirty && !draft.isNew && !isSingleton(draft.kind)) {
+    draft = makeDraft(draft.kind, draft.id);
+  }
+  refreshAdminBody();
+}
+
+async function saveDraft() {
+  if (!draft) return;
+  const { kind, id, isNew } = draft;
+  const data = collectData();
+  if (kind === "secret" && !data.code) return setNotice("กรุณาใส่รหัสลับใหม่ก่อนบันทึก", true);
+  if (data.title !== undefined && !String(data.title).trim()) {
+    $('[data-k="title"]')?.focus();
+    return setNotice("กรุณาใส่ชื่อก่อนบันทึก", true);
+  }
+  const saveBtn = $('[data-act="save"]');
+  if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "กำลังบันทึก..."; }
+
+  setNotice("กำลังบันทึก...");
+  try {
+    await api("save", { kind, id, sort_order: draft.sort_order, data });
+    await loadData();
+    applyTheme();
+    draft = makeDraft(kind, id);
+    if (isNew) history.replaceState(null, "", `#/admin/${kind}/${id}`);
+    refreshAdminBody();
+    setNotice("บันทึกแล้ว ✓");
+  } catch (err) {
+    if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = "บันทึก"; }
+    setNotice(err.message, true);
+  }
+}
+
+async function duplicateDraft() {
+  if (!draft || isSingleton(draft.kind)) return;
+  const { kind } = draft;
+  const data = collectData();
+  if (data.title !== undefined) data.title = `${data.title || ""} (สำเนา)`;
+  const id = newId(kind);
+  setNotice("กำลังคัดลอก...");
+  try {
+    await api("save", { kind, id, sort_order: nextSort(kind), data });
+    await loadData();
+    draft = makeDraft(kind, id);
+    history.replaceState(null, "", `#/admin/${kind}/${id}`);
+    refreshAdminBody();
+    setNotice("คัดลอกแล้ว ตอนนี้กำลังแก้ไขสำเนา");
+  } catch (err) {
+    setNotice(err.message, true);
+  }
+}
+
+async function deleteDraft() {
+  if (!draft) return;
+  const { kind, id, isNew } = draft;
+  if (!confirm("ลบรายการนี้ใช่ไหม? ไม่สามารถย้อนกลับได้")) return;
+  try {
+    if (!isNew) {
+      await api("delete", { kind, id });
+      await loadData();
+    }
+    const first = itemsOf(kind)[0];
+    draft = first ? makeDraft(kind, first.id) : null;
+    history.replaceState(null, "", `#/admin/${kind}${first ? `/${first.id}` : ""}`);
+    refreshAdminBody();
+    setNotice("ลบรายการแล้ว");
+  } catch (err) {
+    setNotice(err.message, true);
+  }
+}
+
+async function moveItem(kind, id, dir) {
+  if (draft?.dirty) return setNotice("บันทึกการแก้ไขก่อน แล้วค่อยเรียงลำดับ", true);
+  const list = itemsOf(kind).slice();
+  const i = list.findIndex((x) => x.id === id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  swap(list, i, j);
+  setNotice("กำลังเรียงลำดับ...");
+  try {
+    for (let k = 0; k < list.length; k++) {
+      if ((list[k].sort_order ?? 0) !== k + 1) {
+        await api("save", { kind, id: list[k].id, sort_order: k + 1, data: rowData(list[k]) });
+      }
+    }
+    await afterChange();
+    setNotice("เรียงลำดับแล้ว");
+  } catch (err) {
+    setNotice(err.message, true);
+  }
+}
+
+async function togglePublished(kind, id) {
+  if (draft?.dirty && draft.id === id) return setNotice("บันทึกการแก้ไขก่อน แล้วค่อยเปลี่ยนสถานะ", true);
+  const it = itemsOf(kind).find((x) => x.id === id);
+  if (!it) return;
+  const data = { ...rowData(it), published: !it.published };
+  try {
+    await api("save", { kind, id, sort_order: it.sort_order ?? 0, data });
+    await afterChange();
+    setNotice(data.published ? "เผยแพร่แล้ว ผู้ชมจะเห็น" : "ซ่อนแล้ว ผู้ชมจะไม่เห็น");
+  } catch (err) {
+    setNotice(err.message, true);
+  }
+}
+
+/* ---------- แท็บฐานข้อมูล: แถวดิบตามที่เก็บในตาราง content ---------- */
+function dataTabHtml(sel) {
+  const rows = (store.raw || []).slice().sort(
+    (a, b) => a.kind.localeCompare(b.kind) || (a.sort_order ?? 0) - (b.sort_order ?? 0),
+  );
+  const isNew = sel === "new";
+  const sep = sel && !isNew ? sel.indexOf(":") : -1;
+  const cur = sep > 0
+    ? rows.find((r) => r.kind === sel.slice(0, sep) && r.id === sel.slice(sep + 1))
+    : null;
+
+  const table = rows.length
+    ? `<div class="table-scroll"><table class="tbl">
+        <thead><tr><th>kind</th><th>id</th><th>sort_order</th><th>unlock_at</th><th>published</th><th>updated_at</th></tr></thead>
+        <tbody>${rows.map((r) => `
+          <tr class="${cur && r.kind === cur.kind && r.id === cur.id ? "on" : ""}" data-select="${esc(r.kind)}:${esc(r.id)}">
+            <td>${esc(r.kind)}</td>
+            <td class="small-text">${esc(r.id)}</td>
+            <td class="num">${r.sort_order ?? 0}</td>
+            <td class="small-text nowrap">${r.unlock_at ? esc(fmtDateTime(r.unlock_at)) : "NULL"}</td>
+            <td>${r.published ? "true" : "false"}</td>
+            <td class="small-text muted nowrap">${r.updated_at ? esc(fmtDateTime(r.updated_at)) : "-"}</td>
+          </tr>`).join("")}</tbody>
+      </table></div>`
+    : `<p class="muted pad">ยังไม่มีแถว</p>`;
+
+  const editor = cur || isNew
+    ? `<div class="admin-form card">
+         <div class="ed-head"><h2>${cur ? "แก้ไขแถว" : "แถวใหม่"}</h2></div>
+         <div class="ed-bar">
+           <button class="btn" type="button" data-act="raw-save">บันทึก<kbd>Ctrl+S</kbd></button>
+           ${cur ? `<button class="btn ghost danger" type="button" data-act="raw-delete" data-kind="${esc(cur.kind)}" data-id="${esc(cur.id)}">ลบแถวนี้</button>` : ""}
+         </div>
+         <label class="af"><span class="af-label">kind</span>
+           <select class="field-in" id="raw-kind" ${cur ? "disabled" : ""}>
+             ${RAW_KINDS.map((k) => `<option value="${k}" ${k === (cur?.kind || "event") ? "selected" : ""}>${k}</option>`).join("")}
+           </select></label>
+         <label class="af"><span class="af-label">id</span>
+           <input class="field-in" id="raw-id" value="${esc(cur?.id || "")}" ${cur ? "readonly" : ""} placeholder="เช่น memory-001" /></label>
+         <label class="af"><span class="af-label">sort_order</span>
+           <input class="field-in" id="raw-sort" type="number" value="${cur?.sort_order ?? 0}" /></label>
+         <label class="af"><span class="af-label">data (JSON)</span>
+           <textarea class="field-area af-big" id="raw-json" rows="16" spellcheck="false">${esc(JSON.stringify(cur ? rowData(cur) : {}, null, 2))}</textarea></label>
+       </div>`
+    : `<div class="empty">เลือกแถวจากตาราง หรือกด "+ เพิ่มแถวใหม่"</div>`;
+
+  return `
+    <div class="admin-toolbar">
+      <button class="btn small" type="button" data-act="raw-new">+ เพิ่มแถวใหม่</button>
+      <span class="muted small-text">ตรงกับตาราง content ในฐานข้อมูล</span>
+    </div>
+    <div class="admin-split">
+      <div class="card admin-table-wrap">${table}</div>
+      <div class="admin-edit">${editor}</div>
+    </div>`;
+}
+
+async function rawSave() {
+  const kind = $("#raw-kind")?.value;
+  const id = ($("#raw-id")?.value || "").trim();
+  const sort = Number($("#raw-sort")?.value) || 0;
+  let data;
+  try {
+    data = JSON.parse($("#raw-json")?.value || "{}");
+  } catch {
+    return setNotice("รูปแบบ JSON ไม่ถูกต้อง ตรวจเครื่องหมายคำพูดและเครื่องหมายคอมม่า", true);
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    return setNotice("ข้อมูลต้องอยู่ในรูปแบบ { } เท่านั้น", true);
+  }
+  if (!id) return setNotice("กรุณาใส่รหัสแถว (id)", true);
+
+  setNotice("กำลังบันทึก...");
+  try {
+    await api("save", { kind, id, sort_order: sort, data });
+    await loadData();
+    history.replaceState(null, "", `#/admin/data/${kind}:${id}`);
+    refreshAdminBody();
+    setNotice("บันทึกแถวแล้ว ✓");
+  } catch (err) {
+    setNotice(err.message, true);
+  }
+}
+
+async function rawDelete(kind, id) {
+  if (!confirm(`ลบแถว ${kind} · ${id} ใช่ไหม? ไม่สามารถย้อนกลับได้`)) return;
+  try {
+    await api("delete", { kind, id });
+    await loadData();
+    history.replaceState(null, "", "#/admin/data");
+    refreshAdminBody();
+    setNotice("ลบแถวแล้ว");
+  } catch (err) {
+    setNotice(err.message, true);
+  }
+}
+
+// กันการหลุดจากหน้าโดยที่ยังไม่ได้บันทึก
+function guardUnsaved(e) {
+  const link = e.target.closest(".admin-tabs a, .site-nav a, .seg a");
+  if (link && draft?.dirty && !confirm("มีการแก้ไขที่ยังไม่ได้บันทึก ต้องการออกจากหน้านี้ไหม?")) {
+    e.preventDefault();
+  }
+}
+
+function onGlobalKey(e) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && routeParts()[0] === "admin" && isAdminSession()) {
+    e.preventDefault();
+    if (draft) saveDraft();
+    else if (routeParts()[1] === "data") rawSave();
+  }
+}
+
+/* =========================================================
+   ตัวแสดงรูปภาพ (ไลท์บ็อกซ์)
+   ========================================================= */
+const lightbox = {
+  el: $("#lightbox"),
+  img: $("#lightbox-img"),
+  caption: $("#lightbox-caption"),
+  items: [],
+  index: 0,
+  touchX: null,
+};
+
+function openLightbox(setKey, index) {
+  const [kind, id] = setKey.split(":");
+  const source = kind === "memory"
+    ? store.memories.find((m) => m.id === id)
+    : store.albums.find((a) => a.id === id);
+  if (!source || !source.images?.length) return;
+  lightbox.items = source.images;
+  lightbox.index = index;
+  renderLightbox();
+  lightbox.el.hidden = false;
+  document.body.style.overflow = "hidden";
+  $("#lightbox-close").focus();
+}
+
+function renderLightbox() {
+  const item = lightbox.items[lightbox.index];
+  if (!item) return;
+  lightbox.img.src = item.src;
+  lightbox.img.alt = item.caption || "";
+  lightbox.caption.textContent = item.caption || "";
+  const multi = lightbox.items.length > 1;
+  $("#lightbox-prev").hidden = !multi;
+  $("#lightbox-next").hidden = !multi;
+}
+
+function stepLightbox(dir) {
+  const n = lightbox.items.length;
+  if (n < 2) return;
+  lightbox.index = (lightbox.index + dir + n) % n;
+  renderLightbox();
+}
+
+function closeLightbox() {
+  lightbox.el.hidden = true;
+  lightbox.img.src = "";
+  document.body.style.overflow = "";
+}
+
+/* =========================================================
+   ลูกเล่นเล็ก ๆ และการนับถอยหลัง
+   ========================================================= */
+function initIcons() {
+  document.querySelectorAll("[data-icon]").forEach((el) => { el.innerHTML = ic(el.dataset.icon); });
+}
+
+function spawnHearts() {
+  if (REDUCED_MOTION) return;
+  const host = $("#hearts");
+  const count = window.innerWidth < 600 ? 6 : 10;
+  for (let i = 0; i < count; i++) {
+    const s = document.createElement("span");
+    s.innerHTML = ic("heart");
+    s.style.left = `${Math.random() * 100}%`;
+    s.style.fontSize = `${12 + Math.random() * 14}px`;
+    s.style.animationDuration = `${18 + Math.random() * 18}s`;
+    s.style.animationDelay = `${-Math.random() * 30}s`;
+    host.appendChild(s);
+  }
+}
+
+async function tick() {
+  let expired = false;
+  document.querySelectorAll("[data-countdown]").forEach((el) => {
+    const ms = Date.parse(el.dataset.countdown) - Date.now();
+    if (ms <= 0) expired = true;
+    const r = splitMs(ms);
+    const pad = (n) => String(n).padStart(2, "0");
+    el.querySelector('[data-u="days"]').textContent = r.days;
+    el.querySelector('[data-u="hours"]').textContent = pad(r.hours);
+    el.querySelector('[data-u="minutes"]').textContent = pad(r.minutes);
+    el.querySelector('[data-u="seconds"]').textContent = pad(r.seconds);
+  });
+
+  // เมื่อถึงเวลาเปิด ให้ดึงข้อมูลใหม่จากเซิร์ฟเวอร์ (เซิร์ฟเวอร์เป็นคนตัดสินว่าเปิดแล้วหรือยัง)
+  const onAdminRoute = routeParts()[0] === "admin";
+  if (expired && !onAdminRoute && Date.now() - lastRefresh > 15000) {
+    lastRefresh = Date.now();
+    try {
+      await loadData();
+      renderApp();
+    } catch { /* จะลองใหม่ในรอบถัดไป */ }
+  }
+}
+
+/* =========================================================
+   เริ่มต้นระบบ
+   ========================================================= */
+function bindEvents() {
+  window.addEventListener("hashchange", onRoute);
+  $("#logout-btn").addEventListener("click", logout);
+  document.addEventListener("click", guardUnsaved);
+  document.addEventListener("keydown", onGlobalKey);
+  window.addEventListener("beforeunload", (e) => {
+    if (draft?.dirty) { e.preventDefault(); e.returnValue = ""; }
+  });
+
+  document.addEventListener("click", (e) => {
+    const albumBtn = e.target.closest("[data-album]");
+    if (albumBtn) return showAlbum(albumBtn.dataset.album);
+
+    const letterBtn = e.target.closest("[data-letter]");
+    if (letterBtn && !letterBtn.disabled) return openLetter(letterBtn.dataset.letter, letterBtn);
+
+    const photo = e.target.closest("[data-photo-set]");
+    if (photo) return openLightbox(photo.dataset.photoSet, Number(photo.dataset.index));
+  });
+
+  view.addEventListener("input", onAdminInput);
+  view.addEventListener("change", (e) => {
+    if (e.target.type === "file") {
+      if (e.target.dataset.upload || e.target.dataset.uploadGallery) onAdminFile(e.target);
+      return;
+    }
+    onAdminInput(e);
+  });
+  view.addEventListener("click", onAdminClick);
+
+  $("#letter-close").addEventListener("click", closeLetter);
+  modal.el.addEventListener("click", (e) => { if (e.target === modal.el) closeLetter(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeLetter(); });
+  $("#lightbox-close").addEventListener("click", closeLightbox);
+  $("#lightbox-prev").addEventListener("click", () => stepLightbox(-1));
+  $("#lightbox-next").addEventListener("click", () => stepLightbox(1));
+  lightbox.el.addEventListener("click", (e) => {
+    if (e.target === lightbox.el) closeLightbox();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (lightbox.el.hidden) return;
+    if (e.key === "Escape") closeLightbox();
+    if (e.key === "ArrowLeft") stepLightbox(-1);
+    if (e.key === "ArrowRight") stepLightbox(1);
+  });
+
+  lightbox.el.addEventListener("touchstart", (e) => { lightbox.touchX = e.touches[0].clientX; }, { passive: true });
+  lightbox.el.addEventListener("touchend", (e) => {
+    if (lightbox.touchX === null) return;
+    const dx = e.changedTouches[0].clientX - lightbox.touchX;
+    if (Math.abs(dx) > 50) stepLightbox(dx < 0 ? 1 : -1);
+    lightbox.touchX = null;
+  });
+}
+
+async function init() {
+  initIcons();
+  spawnHearts();
+  bindEvents();
+  setInterval(tick, 1000);
+
+  try {
+    await loadData();
+  } catch (err) {
+    view.innerHTML = `
+      <div class="empty">
+        <p>เชื่อมต่อเซิร์ฟเวอร์ไม่ได้</p>
+        <p class="small-text">${esc(err.message)}</p>
+        <button class="btn" type="button" onclick="location.reload()">ลองอีกครั้ง</button>
+      </div>`;
+    return;
+  }
+  renderApp();
+}
+
+init();

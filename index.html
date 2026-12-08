@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Pang &amp; Khim สมุดความทรงจำส่วนตัวของเรา" />
+  <meta name="theme-color" content="#f7e9e4" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Pang &amp; Khim" />
+  <title>Pang &amp; Khim</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="admin.css" />
+</head>
+<body>
+  <div class="paper-bg" aria-hidden="true"></div>
+  <div class="floating-hearts" id="hearts" aria-hidden="true"></div>
+
+  <header class="site-header" id="site-header" hidden>
+    <a href="#/home" class="brand" id="brand">Pang &amp; Khim</a>
+    <nav class="site-nav" aria-label="เมนูหลัก">
+      <a href="#/home" data-route="home"><i data-icon="home"></i><span>หน้าแรก</span></a>
+      <a href="#/letters" data-route="letters"><i data-icon="mail"></i><span>จดหมาย</span></a>
+      <a href="#/journey" data-route="journey"><i data-icon="heart"></i><span>เรื่องราว<b class="full">ของเรา</b></span></a>
+      <a href="#/albums" data-route="albums"><i data-icon="image"></i><span>อัลบั้ม</span></a>
+      <a href="#/admin" data-route="admin" id="admin-link" hidden><i data-icon="settings"></i><span>ผู้ดูแล</span></a>
+    </nav>
+    <button class="link-btn" type="button" id="logout-btn" hidden>ออกจากระบบ</button>
+  </header>
+
+  <main id="view" class="view" tabindex="-1" aria-live="polite">
+    <div class="loading">กำลังโหลด...</div>
+  </main>
+
+  <div class="letter-modal" id="letter-modal" hidden role="dialog" aria-modal="true" aria-labelledby="letter-title">
+    <article class="letter-sheet">
+      <button class="sheet-close" id="letter-close" type="button" aria-label="ปิดจดหมาย" data-icon="x"></button>
+      <div class="letter-body" id="letter-body"></div>
+    </article>
+  </div>
+
+  <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="ดูรูปภาพ">
+    <button class="lightbox-close" id="lightbox-close" aria-label="ปิด" data-icon="x"></button>
+    <button class="lightbox-nav prev" id="lightbox-prev" aria-label="รูปก่อนหน้า" data-icon="left"></button>
+    <figure>
+      <img id="lightbox-img" alt="" />
+      <figcaption id="lightbox-caption"></figcaption>
+    </figure>
+    <button class="lightbox-nav next" id="lightbox-next" aria-label="รูปถัดไป" data-icon="right"></button>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

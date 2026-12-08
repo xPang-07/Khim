@@ -760,6 +760,19 @@ body { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .letter-modal.reading .env-stage ~ .letter-sheet { opacity: 1; }
 .sheet-close { position: fixed; top: calc(12px + var(--sat)); right: 14px; z-index: 2; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(255, 250, 240, .92); color: #6b4a3c; cursor: pointer; }
 
+/* จดหมายที่ยังไม่ถึงเวลา */
+.envelope.locked { cursor: not-allowed; }
+.envelope.locked .envelope-body { background: linear-gradient(160deg, #eee6e5, #d8cecb); }
+.envelope.locked .envelope-flap { filter: grayscale(.65); }
+.chains { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; fill: none; stroke-linecap: round; filter: drop-shadow(0 3px 2px rgba(50, 35, 35, .35)); }
+.chain-edge { stroke: #5d5659; stroke-width: 3; }
+.chain-metal { stroke: #cfcacc; stroke-width: 1.4; }
+.envelope.locked .envelope-seal { top: 50%; width: 58px; height: 58px; background: linear-gradient(145deg, #f1d488, #b8872f); color: #4f3810; border: 2px solid #8d6724; }
+.envelope.locked .envelope-seal .ic { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2.2; }
+.envelope.locked .envelope-label { z-index: 4; left: 50%; right: auto; bottom: 8px; transform: translateX(-50%); width: max-content; max-width: 72%; padding: 2px 14px; border-radius: 12px; background: rgba(255, 253, 251, .92); line-height: 1.45; }
+.envelope.locked .envelope-note { font-size: .78rem; font-variant-numeric: tabular-nums; }
+.envelope.locked:active { transform: none; }
+
 /* toast */
 .toast { position: fixed; left: 50%; bottom: calc(var(--nav-h) + var(--sab) + 84px); z-index: 120; max-width: calc(100% - 32px); padding: 12px 20px; border-radius: 999px; background: var(--ink); color: #fff; font-size: .95rem; text-align: center; opacity: 0; transform: translate(-50%, 16px); pointer-events: none; transition: opacity .3s ease, transform .3s ease; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }

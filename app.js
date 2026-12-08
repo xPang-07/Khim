@@ -25,6 +25,7 @@ const ICON_PATHS = {
   mail: '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="m3.5 7 8.5 6.5L20.5 7"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
   left: '<path d="m14.5 5-7 7 7 7"/>', right: '<path d="m9.5 5 7 7-7 7"/>',
   up: '<path d="m5 14.5 7-7 7 7"/>', down: '<path d="m5 9.5 7 7 7-7"/>',
 };
@@ -770,23 +771,60 @@ function renderLetters() {
     <section class="section-head">
       <p class="eyebrow">ปิดผนึกด้วยความรัก</p>
       <h1>จดหมาย</h1>
-      <p class="lead">แต่ละฉบับจะเปิดเมื่อถึงเวลาของมัน</p>
     </section>
     ${body}`;
+}
+
+// เวลาที่เหลือ แสดงเฉพาะหน่วยใหญ่สุด: ปี, เดือน, สัปดาห์, วัน, ชั่วโมง, นาที, วินาที
+function timeLeft(iso, now = Date.now()) {
+  const at = Date.parse(iso);
+  const ms = at - now;
+  if (!(ms > 0)) return "กำลังเปิด...";
+
+  // นับเดือนตามปฏิทินไทย (เดือนยาวไม่เท่ากัน)
+  const a = new Date(now + TH_OFFSET), b = new Date(at + TH_OFFSET);
+  let months = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth();
+  const clock = (now + TH_OFFSET) % 864e5;
+  if (thMidnight(a.getUTCFullYear(), a.getUTCMonth() + months, a.getUTCDate()) + clock > at) months--;
+  if (months >= 12) return `อีก ${Math.floor(months / 12)} ปี`;
+  if (months >= 1) return `อีก ${months} เดือน`;
+
+  const units = [[7 * 864e5, "สัปดาห์"], [864e5, "วัน"], [3600e3, "ชั่วโมง"], [60e3, "นาที"], [1e3, "วินาที"]];
+  const [size, name] = units.find(([n]) => ms >= n) || units[units.length - 1];
+  return `อีก ${Math.max(1, Math.floor(ms / size))} ${name}`;
+}
+
+// โซ่สองเส้นไขว้กันบนซอง (viewBox สัดส่วน 16:10 เท่ากับซอง)
+function chainsHtml() {
+  const chain = (x1, y1, x2, y2) => {
+    const angle = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+    const length = Math.hypot(x2 - x1, y2 - y1);
+    let links = "";
+    for (let d = 0, i = 0; d <= length; d += 6.4, i++) {
+      links += i % 2
+        ? `<path d="M${d - 4} 0h8"/>`
+        : `<rect x="${d - 4.6}" y="-3" width="9.2" height="6" rx="3"/>`;
+    }
+    return `<g transform="translate(${x1} ${y1}) rotate(${angle})"><g class="chain-edge">${links}</g><g class="chain-metal">${links}</g></g>`;
+  };
+  return `<svg class="chains" viewBox="0 0 160 100" aria-hidden="true">${chain(-4, -2, 164, 102)}${chain(164, -2, -4, 102)}</svg>`;
 }
 
 function letterCard(l) {
   const locked = !!l.locked;
   const read = localStorage.getItem(`ols_read_${l.id}`) === "1";
-  const note = locked ? `เปิดวันที่ ${fmtDateTime(l.unlock_at)}` : read ? "อ่านแล้ว" : "แตะเพื่อเปิด";
+  const note = locked
+    ? (l.unlock_at ? `<span class="envelope-note" data-unlock="${esc(l.unlock_at)}">${esc(timeLeft(l.unlock_at))}</span>` : "")
+    : `<span class="envelope-note">${read ? "อ่านแล้ว" : "แตะเพื่อเปิด"}</span>`;
   return `
     <div>
-      <button class="envelope" type="button" data-letter="${esc(l.id)}" ${locked ? "disabled" : ""}
+      <button class="envelope ${locked ? "locked" : ""}" type="button" data-letter="${esc(l.id)}" ${locked ? 'aria-disabled="true"' : ""}
         aria-label="${locked ? "จดหมายที่ยังปิดผนึก" : "เปิดจดหมาย"}: ${esc(l.title)}">
         <div class="envelope-body">
           <div class="envelope-flap"></div>
-          <div class="envelope-seal" aria-hidden="true">${ic("heart")}</div>
-          <div class="envelope-label">${esc(l.title)}<span class="envelope-note">${esc(note)}</span></div>
+          ${locked ? chainsHtml() : ""}
+          <div class="envelope-seal" aria-hidden="true">${ic(locked ? "lock" : "heart")}</div>
+          <div class="envelope-label">${esc(l.title)}${note}</div>
         </div>
       </button>
     </div>`;
@@ -943,7 +981,12 @@ async function closeIntoEnvelope() {
 
 function openLetter(id, btn) {
   const l = allLetters().find((x) => x.id === id);
-  if (!l || l.locked || modal.state !== "closed") return;
+  if (!l || modal.state !== "closed") return;
+  if (l.locked) {
+    CONFIG.onWrongCode.forEach((shake) => btn && shake(btn));
+    setNotice(l.unlock_at ? `จดหมายยังล็อกอยู่ ${timeLeft(l.unlock_at)}` : "จดหมายยังล็อกอยู่");
+    return;
+  }
   localStorage.setItem(`ols_read_${id}`, "1");
   logAction("open_letter", id);
   modal.body.innerHTML = `
@@ -1756,6 +1799,11 @@ async function tick() {
     el.querySelector('[data-u="seconds"]').textContent = pad(r.seconds);
   });
 
+  document.querySelectorAll("[data-unlock]").forEach((el) => {
+    if (Date.parse(el.dataset.unlock) <= Date.now()) expired = true;
+    el.textContent = timeLeft(el.dataset.unlock);
+  });
+
   // เมื่อถึงเวลาเปิด ให้ดึงข้อมูลใหม่จากเซิร์ฟเวอร์ (เซิร์ฟเวอร์เป็นคนตัดสินว่าเปิดแล้วหรือยัง)
   const onAdminRoute = routeParts()[0] === "admin";
   if (expired && !onAdminRoute && Date.now() - lastRefresh > 15000) {
@@ -1784,7 +1832,7 @@ function bindEvents() {
     if (albumBtn) return showAlbum(albumBtn.dataset.album);
 
     const letterBtn = e.target.closest("[data-letter]");
-    if (letterBtn && !letterBtn.disabled) return openLetter(letterBtn.dataset.letter, letterBtn);
+    if (letterBtn) return openLetter(letterBtn.dataset.letter, letterBtn);
 
     const photo = e.target.closest("[data-photo-set]");
     if (photo) return openLightbox(photo.dataset.photoSet, Number(photo.dataset.index));

@@ -27,6 +27,47 @@ const KEEP_WHEN_LOCKED: Record<string, string[]> = {
   letter: ["title"],
 };
 
+// ตั้งค่าด้วยคำสั่ง: supabase secrets set DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/..."
+const DISCORD_WEBHOOK_URL = Deno.env.get("DISCORD_WEBHOOK_URL") ?? "";
+
+async function sendDiscord(message: string) {
+  if (!DISCORD_WEBHOOK_URL) return;
+  const time = new Date().toLocaleString("th-TH", { timeZone: "Asia/Bangkok" });
+  try {
+    const res = await fetch(DISCORD_WEBHOOK_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        content: `${message}\n🕒 ${time} น.`.slice(0, 2000),
+        allowed_mentions: { parse: [] }, // กันข้อความไป @everyone
+      }),
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) console.warn("discord webhook:", res.status);
+  } catch (err) {
+    console.warn("discord webhook:", (err as Error).name);
+  }
+}
+
+// ส่งเบื้องหลัง ไม่ให้ผู้ใช้ต้องรอ Discord
+function notify(message: string) {
+  const task = sendDiscord(message);
+  (globalThis as any).EdgeRuntime?.waitUntil(task);
+}
+
+// แจ้งรหัสผิดไม่เกิน 1 ครั้งต่อ 30 วินาที กันการยิงรัว
+let lastWrongNotice = 0;
+
+async function codeMatches(code: unknown) {
+  const { data } = await sb
+    .from("content")
+    .select("data")
+    .eq("kind", "secret")
+    .eq("id", "secret")
+    .maybeSingle();
+  return !!data && typeof code === "string" && code === data.data?.code;
+}
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -60,14 +101,38 @@ Deno.serve(async (req) => {
       return json({ ok: admin });
 
     case "check_code": {
-      const { data } = await sb
-        .from("content")
-        .select("data")
-        .eq("kind", "secret")
-        .eq("id", "secret")
-        .maybeSingle();
-      const ok = !!data && typeof body.code === "string" && body.code === data.data?.code;
+      const ok = await codeMatches(body.code);
+      if (ok) {
+        notify("🔓 มีคนเข้าสู่เว็บด้วยรหัสลับ");
+      } else if (Date.now() - lastWrongNotice > 30_000) {
+        lastWrongNotice = Date.now();
+        notify("⚠️ มีคนใส่รหัสลับผิด");
+      }
       return json({ ok });
+    }
+
+    // แจ้งการกระทำของผู้ชม: ต้องมีรหัสลับถูกต้อง และเซิร์ฟเวอร์อ่านชื่อเรื่องจากฐานข้อมูลเอง
+    case "log": {
+      const events: Record<string, [string, string]> = {
+        open_letter: ["letter", "💌 เปิดอ่านจดหมาย"],
+        open_album: ["album", "🖼️ เปิดดูอัลบั้ม"],
+      };
+      if (!Object.hasOwn(events, body.event) || typeof body.id !== "string") {
+        return json({ error: "ข้อมูลไม่ถูกต้อง" }, 400);
+      }
+      if (!(await codeMatches(body.code))) return json({ error: "ไม่มีสิทธิ์" }, 401);
+      const [kind, label] = events[body.event];
+      const { data: row } = await sb
+        .from("content")
+        .select("data, published, unlock_at")
+        .eq("kind", kind)
+        .eq("id", body.id)
+        .maybeSingle();
+      if (!row?.published || (row.unlock_at && Date.parse(row.unlock_at) > Date.now())) {
+        return json({ ok: false });
+      }
+      notify(`${label}: ${row.data?.title || "(ไม่มีชื่อ)"}`);
+      return json({ ok: true });
     }
 
     case "list": {

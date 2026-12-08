@@ -39,7 +39,9 @@ const ACCENTS = {
   peach: ["พีช", "#e9a27a", "#c97a4d", "#fadfcf"],
 };
 const HOME_SECTIONS = {
-  counter: "นับวันที่อยู่ด้วยกัน",
+  counter: "นับเวลาที่เป็นแฟนกัน",
+  anniversary: "นับถอยหลังวันครบรอบรายเดือน",
+  birthdays: "นับถอยหลังวันเกิด",
   countdown: "นับถอยหลังจดหมายฉบับถัดไป",
   quote: "คำพูด / ข้อความพิเศษ",
   memories: "ความทรงจำล่าสุด",
@@ -51,10 +53,13 @@ const DEFAULT_SETTINGS = {
   welcome_eyebrow: "ยินดีต้อนรับกลับมา", welcome_title: "Pang & Khim", welcome_text: "",
   hero_image: "", hero_layout: "center",
   btn1_label: "จดหมาย", btn1_link: "#/letters", btn2_label: "อัลบั้ม", btn2_link: "#/albums",
-  together_since: "", quote_text: "", quote_by: "",
+  together_since: "2026-01-04",
+  bday1_name: "", bday1: "21/06", bday2_name: "", bday2: "16/12",
+  quote_text: "", quote_by: "",
   accent: "pink", hearts: true,
   home_sections: [
-    { id: "counter", on: true }, { id: "countdown", on: true }, { id: "quote", on: true },
+    { id: "counter", on: true }, { id: "anniversary", on: true }, { id: "birthdays", on: true },
+    { id: "countdown", on: true }, { id: "quote", on: true },
     { id: "memories", on: true }, { id: "albums", on: true }, { id: "links", on: false },
   ],
   journey_hidden: true,
@@ -118,7 +123,11 @@ const SCHEMA = {
       { t: "heading", l: "ชื่อและวันสำคัญ" },
       { k: "name_a", t: "text", l: "ชื่อคนที่ 1" },
       { k: "name_b", t: "text", l: "ชื่อคนที่ 2" },
-      { k: "together_since", t: "date", l: "วันที่เริ่มคบกัน", h: "ใช้นับจำนวนวันที่อยู่ด้วยกัน" },
+      { k: "together_since", t: "date", l: "วันที่เริ่มคบกัน", h: "ใช้นับเวลาที่เป็นแฟนกัน และวันครบรอบรายเดือน" },
+      { k: "bday1_name", t: "text", l: "วันเกิดคนที่ 1: ชื่อ" },
+      { k: "bday1", t: "text", l: "วันเกิดคนที่ 1: วัน/เดือน", h: "เช่น 21/06" },
+      { k: "bday2_name", t: "text", l: "วันเกิดคนที่ 2: ชื่อ" },
+      { k: "bday2", t: "text", l: "วันเกิดคนที่ 2: วัน/เดือน", h: "เช่น 16/12" },
       { t: "heading", l: "ส่วนต่าง ๆ ในหน้าแรก" },
       { k: "home_sections", t: "sections", l: "เปิด/ปิดและเรียงลำดับ", h: "ติ๊กเพื่อแสดง ใช้ปุ่มลูกศรเพื่อเรียง" },
       { k: "quote_text", t: "textarea", l: "คำพูด / ข้อความพิเศษ" },
@@ -148,6 +157,7 @@ const view = $("#view");
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const SESSION_KEY = "ols_session_until";
 const ADMIN_KEY = "ols_admin_pass";
+const CODE_KEY = "ols_code"; // รหัสลับที่ผ่านแล้ว ใช้ยืนยันตอนส่ง log
 
 let store = emptyStore();
 let entranceMode = "guest"; // "guest" หรือ "admin"
@@ -268,6 +278,19 @@ async function api(action, body = {}) {
   return json;
 }
 
+// แจ้งเตือน Discord ผ่านเซิร์ฟเวอร์ (ไม่รอผล ถ้าส่งไม่ได้หน้าเว็บยังใช้ได้ปกติ)
+// ไม่ส่งเมื่อเป็นผู้ดูแล เพื่อไม่ให้การทดสอบของตัวเองไปกวนใน Discord
+function logAction(event, id) {
+  const code = sessionStorage.getItem(CODE_KEY);
+  if (!code || isAdminSession()) return;
+  fetch(CONFIG.apiUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "log", event, id, code }),
+    keepalive: true,
+  }).catch(() => {});
+}
+
 let loadedAdmin = false;
 
 async function loadData() {
@@ -276,8 +299,11 @@ async function loadData() {
   const of = (kind) =>
     rows.filter((r) => r.kind === kind).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
   const site = rows.find((r) => r.kind === "settings") || {};
+  const settings = { ...DEFAULT_SETTINGS, ...site };
+  settings.together_since ||= DEFAULT_SETTINGS.together_since;
+  settings.home_sections = withNewSections(settings.home_sections);
   store = {
-    settings: { ...DEFAULT_SETTINGS, ...site },
+    settings,
     chapters: of("chapter"),
     memories: of("memory"),
     albums: of("album"),
@@ -285,6 +311,16 @@ async function loadData() {
     letters: of("letter"),
     raw: rows,
   };
+}
+
+// ค่าที่เคยบันทึกไว้ยังไม่มีส่วนใหม่ จึงแทรกต่อจากตัวนับเวลา
+function withNewSections(saved) {
+  const list = structuredCloneSafe(Array.isArray(saved) ? saved : DEFAULT_SETTINGS.home_sections);
+  let at = list.findIndex((x) => x.id === "counter") + 1;
+  ["anniversary", "birthdays"].forEach((id) => {
+    if (!list.some((x) => x.id === id)) list.splice(at++, 0, { id, on: true });
+  });
+  return list;
 }
 
 function itemsOf(kind) {
@@ -322,6 +358,7 @@ function isAdminSession() {
 async function logout() {
   sessionStorage.removeItem(SESSION_KEY);
   sessionStorage.removeItem(ADMIN_KEY);
+  sessionStorage.removeItem(CODE_KEY);
   draft = null;
   location.hash = "";
   try { await loadData(); } catch { /* ใช้ข้อมูลเดิม */ }
@@ -401,6 +438,7 @@ async function onCodeSubmit(e) {
   if (ok) {
     startSession();
     if (entranceMode === "admin") sessionStorage.setItem(ADMIN_KEY, guess);
+    else sessionStorage.setItem(CODE_KEY, guess);
     document.body.classList.add("unlocking");
     setTimeout(() => {
       document.body.classList.remove("unlocking");
@@ -474,11 +512,88 @@ function renderApp() {
    ========================================================= */
 function safeLink(l) { return /^(#\/|https?:\/\/)/.test(l || ""); }
 
-function daysTogether(since) {
-  if (!since) return null;
-  const d = Math.floor((Date.now() - Date.parse(`${since}T00:00:00+07:00`)) / 864e5);
-  return d >= 0 ? d + 1 : null;
+/* ---------- ตัวนับเวลาและนับถอยหลัง (ยึดเวลาประเทศไทย) ---------- */
+const TH_OFFSET = 7 * 3600e3;
+
+// เที่ยงคืนเวลาไทยของวันที่กำหนด (month เริ่มที่ 0, เดือนเกิน 11 จะข้ามปีให้เอง)
+// ถ้าเดือนนั้นไม่มีวันที่ดังกล่าว (เช่น 31) ใช้วันสุดท้ายของเดือน
+function thMidnight(year, month, day) {
+  const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return Date.UTC(year, month, Math.min(day, last)) - TH_OFFSET;
 }
+
+function thToday(now = Date.now()) {
+  const d = new Date(now + TH_OFFSET);
+  return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate() };
+}
+
+function togetherInfo(since, now = Date.now()) {
+  const [y, m, d] = String(since || "").split("-").map(Number);
+  const start = thMidnight(y, m - 1, d);
+  if (!(now >= start)) return null;
+  const t = thToday(now);
+  let months = (t.y - y) * 12 + (t.m - (m - 1));
+  if (thMidnight(y, m - 1 + months, d) > now) months--;
+  const rest = Math.floor((now - thMidnight(y, m - 1 + months, d)) / 864e5);
+  return { years: Math.floor(months / 12), months: months % 12, rest, ...splitMs(now - start) };
+}
+
+// ครบรอบรายเดือนครั้งถัดไป ในวันครบรอบเองจะได้ today = true ตลอดทั้งวัน
+function nextMonthly(since, now = Date.now()) {
+  const [y, m, d] = String(since || "").split("-").map(Number);
+  if (!y || !m || !d) return null;
+  const t = thToday(now);
+  let n = Math.max(1, (t.y - y) * 12 + (t.m - (m - 1)));
+  while (thMidnight(y, m - 1 + n, d) + 864e5 <= now) n++;
+  const at = thMidnight(y, m - 1 + n, d);
+  return { n, at, today: now >= at };
+}
+
+function nextBirthday(text, now = Date.now()) {
+  const [, d, m] = (String(text || "").trim().match(/^(\d{1,2})\/(\d{1,2})$/) || []).map(Number);
+  if (!(m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null;
+  let y = thToday(now).y;
+  if (thMidnight(y, m - 1, d) + 864e5 <= now) y++;
+  const at = thMidnight(y, m - 1, d);
+  return { at, today: now >= at };
+}
+
+const pad2 = (n) => String(n).padStart(2, "0");
+const isoDay = (ms) => new Date(ms + TH_OFFSET).toISOString().slice(0, 10);
+
+function unitsHtml(ms) {
+  const r = splitMs(ms);
+  return `<div class="countdown">${[[r.days, "วัน"], [pad2(r.hours), "ชั่วโมง"], [pad2(r.minutes), "นาที"], [pad2(r.seconds), "วินาที"]]
+    .map(([v, l]) => `<div><strong>${v}</strong><span>${l}</span></div>`).join("")}</div>`;
+}
+
+const LIVE = {
+  counter(s) {
+    const i = togetherInfo(s.together_since);
+    if (!i) return "";
+    const ymd = [i.years && `${i.years} ปี`, i.months && `${i.months} เดือน`, `${i.rest} วัน`].filter(Boolean).join(" ");
+    return `<div class="card counter"><p class="eyebrow">เราเป็นแฟนกันมาแล้ว</p><strong class="big-num">${i.days.toLocaleString("th-TH")}</strong><span>วัน</span>
+      <p class="clock">${pad2(i.hours)} ชั่วโมง ${pad2(i.minutes)} นาที ${pad2(i.seconds)} วินาที</p>
+      <p class="ymd">${ymd}</p><p class="muted small-text">ตั้งแต่ ${esc(fmtDate(s.together_since))}</p></div>`;
+  },
+  anniversary(s) {
+    const a = nextMonthly(s.together_since);
+    if (!a) return "";
+    const name = a.n % 12 === 0 ? `ครบรอบ ${a.n / 12} ปี` : `ครบรอบ ${a.n} เดือน`;
+    return `<div class="card counter ${a.today ? "celebrate" : ""}"><p class="eyebrow">${a.today ? "วันนี้วันของเรา" : "วันครบรอบถัดไป"}</p><h2>${a.today ? `สุขสันต์วัน${name}นะ` : name}</h2>
+      <p class="muted">${esc(fmtDate(isoDay(a.at)))}</p>${a.today ? "" : unitsHtml(a.at - Date.now())}</div>`;
+  },
+  birthdays(s) {
+    const cards = [[s.bday1_name, s.bday1], [s.bday2_name, s.bday2]]
+      .map(([name, day]) => ({ name, b: nextBirthday(day) }))
+      .filter((x) => x.b)
+      .sort((a, b) => a.b.at - b.b.at)
+      .map(({ name, b }) => `<div class="card counter ${b.today ? "celebrate" : ""}"><p class="eyebrow">${name ? `วันเกิด ${esc(name)}` : "วันเกิด"}</p>
+        <h2>${esc(new Date(b.at).toLocaleDateString("th-TH", { day: "numeric", month: "long", timeZone: CONFIG.timezone }))}</h2>
+        ${b.today ? `<p>สุขสันต์วันเกิดนะ</p>` : unitsHtml(b.at - Date.now())}</div>`);
+    return cards.length ? `<div class="grid">${cards.join("")}</div>` : "";
+  },
+};
 
 function heroHtml() {
   const s = store.settings, lay = ["split", "cover"].includes(s.hero_layout) ? s.hero_layout : "center";
@@ -505,9 +620,11 @@ function homeSection(id) {
   const s = store.settings;
   const wrap = (inner) => `<section class="section-block">${inner}</section>`;
   switch (id) {
-    case "counter": {
-      const n = daysTogether(s.together_since);
-      return n == null ? "" : wrap(`<div class="card counter"><p class="eyebrow">เราอยู่ด้วยกันมาแล้ว</p><strong class="big-num">${n.toLocaleString("th-TH")}</strong><span>วัน</span><p class="muted small-text">ตั้งแต่ ${esc(fmtDate(s.together_since))}</p></div>`);
+    case "counter":
+    case "anniversary":
+    case "birthdays": {
+      const inner = LIVE[id](s);
+      return inner ? wrap(`<div data-live="${id}" aria-live="off">${inner}</div>`) : "";
     }
     case "countdown": {
       const up = store.letters.filter((l) => l.locked && l.unlock_at).sort((a, b) => Date.parse(a.unlock_at) - Date.parse(b.unlock_at))[0];
@@ -650,6 +767,7 @@ function showAlbum(id) {
   const album = store.albums.find((a) => a.id === id);
   const target = $("#album-detail");
   if (!album || !target) return;
+  logAction("open_album", id);
   const photos = (album.images || [])
     .map((img, i) => `<button type="button" data-photo-set="album:${esc(album.id)}" data-index="${i}" aria-label="ดูรูปที่ ${i + 1}"><img src="${esc(img.src)}" alt="${esc(img.caption || album.title)}" loading="lazy" /></button>`)
     .join("");
@@ -707,14 +825,19 @@ function openLetter(id, btn) {
   const l = allLetters().find((x) => x.id === id);
   if (!l || l.locked) return;
   localStorage.setItem(`ols_read_${id}`, "1");
+  logAction("open_letter", id);
   const show = () => {
     modal.body.innerHTML = `
+      ${l.unlock_at ? `<p class="letter-date">${esc(fmtDate(l.unlock_at))}</p>` : ""}
       <h2 id="letter-title">${esc(l.title)}</h2>
       ${l.content ? paragraphs(l.content) : `<p class="muted">จดหมายฉบับนี้กำลังเขียนอยู่ เร็ว ๆ นี้จะมาให้อ่าน</p>`}
-      ${l.signature ? `<p class="sign">${esc(l.signature)}</p>` : ""}`;
+      ${l.signature ? `<p class="sign">${esc(l.signature)}</p>` : ""}
+      <div class="wax" aria-hidden="true">${ic("heart")}</div>`;
+    // ให้ข้อความค่อย ๆ ปรากฏทีละย่อหน้า
+    [...modal.body.children].forEach((el, i) => el.style.setProperty("--i", Math.min(i, 10)));
     modal.last = btn || null;
     modal.el.hidden = false;
-    modal.body.scrollTop = 0;
+    modal.el.scrollTop = 0;
     document.body.style.overflow = "hidden";
     requestAnimationFrame(() => modal.el.classList.add("show"));
     $("#letter-close").focus();
@@ -1489,6 +1612,10 @@ function spawnHearts() {
 }
 
 async function tick() {
+  document.querySelectorAll("[data-live]").forEach((el) => {
+    el.innerHTML = LIVE[el.dataset.live](store.settings);
+  });
+
   let expired = false;
   document.querySelectorAll("[data-countdown]").forEach((el) => {
     const ms = Date.parse(el.dataset.countdown) - Date.now();

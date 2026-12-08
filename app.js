@@ -41,7 +41,6 @@ const ACCENTS = {
 const HOME_SECTIONS = {
   counter: "นับเวลาที่เป็นแฟนกัน",
   anniversary: "นับถอยหลังวันครบรอบรายเดือน",
-  birthdays: "นับถอยหลังวันเกิด",
   countdown: "นับถอยหลังจดหมายฉบับถัดไป",
   quote: "คำพูด / ข้อความพิเศษ",
   memories: "ความทรงจำล่าสุด",
@@ -54,11 +53,10 @@ const DEFAULT_SETTINGS = {
   hero_image: "", hero_layout: "center",
   btn1_label: "จดหมาย", btn1_link: "#/letters", btn2_label: "อัลบั้ม", btn2_link: "#/albums",
   together_since: "2026-01-04",
-  bday1_name: "", bday1: "21/06", bday2_name: "", bday2: "16/12",
   quote_text: "", quote_by: "",
   accent: "pink", hearts: true,
   home_sections: [
-    { id: "counter", on: true }, { id: "anniversary", on: true }, { id: "birthdays", on: true },
+    { id: "counter", on: true }, { id: "anniversary", on: true },
     { id: "countdown", on: true }, { id: "quote", on: true },
     { id: "memories", on: true }, { id: "albums", on: true }, { id: "links", on: false },
   ],
@@ -124,10 +122,6 @@ const SCHEMA = {
       { k: "name_a", t: "text", l: "ชื่อคนที่ 1" },
       { k: "name_b", t: "text", l: "ชื่อคนที่ 2" },
       { k: "together_since", t: "date", l: "วันที่เริ่มคบกัน", h: "ใช้นับเวลาที่เป็นแฟนกัน และวันครบรอบรายเดือน" },
-      { k: "bday1_name", t: "text", l: "วันเกิดคนที่ 1: ชื่อ" },
-      { k: "bday1", t: "text", l: "วันเกิดคนที่ 1: วัน/เดือน", h: "เช่น 21/06" },
-      { k: "bday2_name", t: "text", l: "วันเกิดคนที่ 2: ชื่อ" },
-      { k: "bday2", t: "text", l: "วันเกิดคนที่ 2: วัน/เดือน", h: "เช่น 16/12" },
       { t: "heading", l: "ส่วนต่าง ๆ ในหน้าแรก" },
       { k: "home_sections", t: "sections", l: "เปิด/ปิดและเรียงลำดับ", h: "ติ๊กเพื่อแสดง ใช้ปุ่มลูกศรเพื่อเรียง" },
       { k: "quote_text", t: "textarea", l: "คำพูด / ข้อความพิเศษ" },
@@ -313,13 +307,13 @@ async function loadData() {
   };
 }
 
-// ค่าที่เคยบันทึกไว้ยังไม่มีส่วนใหม่ จึงแทรกต่อจากตัวนับเวลา
+// ค่าที่เคยบันทึกไว้อาจยังไม่มีส่วนครบรอบ หรือยังมีส่วนวันเกิดที่เอาออกแล้ว
 function withNewSections(saved) {
-  const list = structuredCloneSafe(Array.isArray(saved) ? saved : DEFAULT_SETTINGS.home_sections);
-  let at = list.findIndex((x) => x.id === "counter") + 1;
-  ["anniversary", "birthdays"].forEach((id) => {
-    if (!list.some((x) => x.id === id)) list.splice(at++, 0, { id, on: true });
-  });
+  const list = structuredCloneSafe(Array.isArray(saved) ? saved : DEFAULT_SETTINGS.home_sections)
+    .filter((x) => x.id !== "birthdays");
+  if (!list.some((x) => x.id === "anniversary")) {
+    list.splice(list.findIndex((x) => x.id === "counter") + 1, 0, { id: "anniversary", on: true });
+  }
   return list;
 }
 
@@ -549,15 +543,6 @@ function nextMonthly(since, now = Date.now()) {
   return { n, at, today: now >= at };
 }
 
-function nextBirthday(text, now = Date.now()) {
-  const [, d, m] = (String(text || "").trim().match(/^(\d{1,2})\/(\d{1,2})$/) || []).map(Number);
-  if (!(m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null;
-  let y = thToday(now).y;
-  if (thMidnight(y, m - 1, d) + 864e5 <= now) y++;
-  const at = thMidnight(y, m - 1, d);
-  return { at, today: now >= at };
-}
-
 const pad2 = (n) => String(n).padStart(2, "0");
 const isoDay = (ms) => new Date(ms + TH_OFFSET).toISOString().slice(0, 10);
 
@@ -574,7 +559,7 @@ const LIVE = {
     const ymd = [i.years && `${i.years} ปี`, i.months && `${i.months} เดือน`, `${i.rest} วัน`].filter(Boolean).join(" ");
     return `<div class="card counter"><p class="eyebrow">เราเป็นแฟนกันมาแล้ว</p><strong class="big-num">${i.days.toLocaleString("th-TH")}</strong><span>วัน</span>
       <p class="clock">${pad2(i.hours)} ชั่วโมง ${pad2(i.minutes)} นาที ${pad2(i.seconds)} วินาที</p>
-      <p class="ymd">${ymd}</p><p class="muted small-text">ตั้งแต่ ${esc(fmtDate(s.together_since))}</p></div>`;
+      <p class="ymd">${ymd}</p></div>`;
   },
   anniversary(s) {
     const a = nextMonthly(s.together_since);
@@ -582,16 +567,6 @@ const LIVE = {
     const name = a.n % 12 === 0 ? `ครบรอบ ${a.n / 12} ปี` : `ครบรอบ ${a.n} เดือน`;
     return `<div class="card counter ${a.today ? "celebrate" : ""}"><p class="eyebrow">${a.today ? "วันนี้วันของเรา" : "วันครบรอบถัดไป"}</p><h2>${a.today ? `สุขสันต์วัน${name}นะ` : name}</h2>
       <p class="muted">${esc(fmtDate(isoDay(a.at)))}</p>${a.today ? "" : unitsHtml(a.at - Date.now())}</div>`;
-  },
-  birthdays(s) {
-    const cards = [[s.bday1_name, s.bday1], [s.bday2_name, s.bday2]]
-      .map(([name, day]) => ({ name, b: nextBirthday(day) }))
-      .filter((x) => x.b)
-      .sort((a, b) => a.b.at - b.b.at)
-      .map(({ name, b }) => `<div class="card counter ${b.today ? "celebrate" : ""}"><p class="eyebrow">${name ? `วันเกิด ${esc(name)}` : "วันเกิด"}</p>
-        <h2>${esc(new Date(b.at).toLocaleDateString("th-TH", { day: "numeric", month: "long", timeZone: CONFIG.timezone }))}</h2>
-        ${b.today ? `<p>สุขสันต์วันเกิดนะ</p>` : unitsHtml(b.at - Date.now())}</div>`);
-    return cards.length ? `<div class="grid">${cards.join("")}</div>` : "";
   },
 };
 
@@ -621,8 +596,7 @@ function homeSection(id) {
   const wrap = (inner) => `<section class="section-block">${inner}</section>`;
   switch (id) {
     case "counter":
-    case "anniversary":
-    case "birthdays": {
+    case "anniversary": {
       const inner = LIVE[id](s);
       return inner ? wrap(`<div data-live="${id}" aria-live="off">${inner}</div>`) : "";
     }
@@ -819,44 +793,198 @@ function letterCard(l) {
 }
 
 // จดหมายเปิดเป็น popup ทีละฉบับ ปิดได้ด้วยปุ่มปิด, แตะพื้นหลัง หรือ Esc
-const modal = { el: $("#letter-modal"), body: $("#letter-body"), last: null };
+const modal = { el: $("#letter-modal"), body: $("#letter-body"), last: null, state: "closed", run: 0, anims: [] };
+
+/* ---------- ฉากซองจดหมาย: ดึงกระดาษออกมาคลี่ และพับเก็บกลับ ----------
+   กระดาษที่พับ/คลี่คือสำเนาของจดหมายที่กำลังอ่าน ตัดเป็นสามท่อน ขนาดและตำแหน่งตรงกันพอดี
+   จังหวะสลับกับแผ่นจริงจึงมองไม่เห็นรอยต่อ */
+function stageParts() {
+  const q = (c) => modal.el.querySelector(c);
+  return {
+    stage: q(".env-stage"), back: q(".env-back"), flap: q(".env-flap"), paper: q(".env-paper"),
+    front: q(".env-front"), sheet: q(".env-stage ~ .letter-sheet"),
+  };
+}
+
+function play(el, frames, duration, delay = 0, easing = "cubic-bezier(.45, 0, .25, 1)") {
+  const a = el.animate(frames, { duration, delay, easing, fill: "forwards" });
+  modal.anims.push(a);
+  return a.finished;
+}
+
+function resetStage() {
+  modal.run++;
+  modal.anims.forEach((a) => a.cancel());
+  modal.anims = [];
+  const p = stageParts();
+  p.stage.hidden = true;
+  p.flap.style.zIndex = "";
+  p.paper.replaceChildren();
+  p.paper.style.transform = "";
+}
+
+const FLAT = "perspective(1600px) rotateX(0deg)";
+const FOLD_TOP = "perspective(1600px) rotateX(-180deg)";
+const FOLD_BOTTOM = "perspective(1600px) rotateX(180deg)";
+
+// สร้างกระดาษสามท่อนจากส่วนของจดหมายที่เห็นอยู่บนจอ (เรียกตอน stage ยังไม่ขยับ)
+function buildFold(p) {
+  const r = p.sheet.getBoundingClientRect();
+  const s = p.stage.getBoundingClientRect();
+  const top = Math.max(r.top, 0);
+  const height = Math.min(r.bottom, window.innerHeight) - top;
+  const third = height / 3;
+  Object.assign(p.paper.style, {
+    left: `${r.left - s.left}px`, top: `${top - s.top}px`, width: `${r.width}px`, height: `${height}px`,
+  });
+
+  // ขอบนอกของกระดาษจริงปล่อยให้เงาและเทปกาวล้นออกได้ ส่วนรอยต่อซ้อนกันครึ่งพิกเซลกันเห็นเส้น
+  const above = r.top >= 0 ? "-60px" : "0px";
+  const below = r.bottom <= window.innerHeight ? "-60px" : "0px";
+  const piece = (name, index, clipTop, clipBottom) => {
+    const el = document.createElement("div");
+    el.className = `fold fold-${name}`;
+    el.style.top = `${index * third}px`;
+    el.style.height = `${third}px`;
+    const face = document.createElement("div");
+    face.className = "face";
+    face.style.clipPath = `inset(${clipTop} -60px ${clipBottom} -60px)`;
+    const copy = p.sheet.cloneNode(true);
+    copy.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
+    Object.assign(copy.style, { top: `${r.top - top - index * third}px`, height: `${r.height}px`, width: `${r.width}px` });
+    face.append(copy);
+    el.append(face);
+    if (name !== "mid") {
+      const rear = document.createElement("div");
+      rear.className = "rear";
+      el.append(rear);
+    }
+    return el;
+  };
+  const mid = piece("mid", 1, "-.5px", "-.5px");
+  const upper = piece("top", 0, above, "-.5px");
+  const lower = piece("bottom", 2, "-.5px", below);
+  p.paper.replaceChildren(mid, upper, lower);
+
+  // ตำแหน่งตอนอยู่ในซอง: ย่อกระดาษที่พับแล้วให้พอดีซอง และตอนโผล่พ้นปากซอง
+  const dx = s.left + s.width / 2 - (r.left + r.width / 2);
+  const dy = s.top + s.height / 2 - (top + height / 2);
+  const k = Math.min(1, (s.width * 0.9) / r.width, (s.height * 0.84) / third);
+  return {
+    top: upper, bottom: lower, middle: mid.firstChild,
+    inside: `translate(${dx}px, ${dy}px) scale(${k})`,
+    out: `translate(${dx}px, ${dy - s.height * 1.02}px) scale(${k})`,
+  };
+}
+
+// เงาด้านข้างของท่อนกลาง: ซ่อนตอนพับอยู่ ค่อย ๆ แผ่ออกตอนคลี่
+const NARROW = { clipPath: "inset(-.5px 0px -.5px 0px)" };
+const WIDE = { clipPath: "inset(-.5px -60px -.5px -60px)" };
+const HIDDEN_ENV = { opacity: 0, translate: "0 90px" };
+const SHOWN_ENV = { opacity: 1, translate: "0 0" };
+
+async function openFromEnvelope() {
+  const p = stageParts(), run = modal.run;
+  const envelope = [p.back, p.flap, p.front];
+  const live = () => run === modal.run;
+  p.stage.hidden = false;
+  const f = buildFold(p);
+  f.top.style.transform = FOLD_TOP;
+  f.bottom.style.transform = FOLD_BOTTOM;
+  p.paper.style.transform = f.inside;
+  f.middle.style.clipPath = NARROW.clipPath;
+  try {
+    await play(p.stage, [{ opacity: 0, transform: "translateY(40px)" }, { opacity: 1, transform: "none" }], 350);
+    await play(p.flap, [{ transform: "rotateX(0deg)" }, { transform: "rotateX(180deg)" }], 420);
+    if (!live()) return;
+    p.flap.style.zIndex = 1; // ฝาซองที่เปิดแล้วอยู่หลังกระดาษ
+    await play(p.paper, [{ transform: f.inside }, { transform: f.out }], 550);
+    // ซองเลื่อนลง กระดาษขยายเข้าตำแหน่งอ่าน แล้วคลี่ต่อเนื่องกันไปเลย
+    await Promise.all([
+      ...envelope.map((el) => play(el, [SHOWN_ENV, HIDDEN_ENV], 450)),
+      play(p.paper, [{ transform: f.out }, { transform: "none" }], 700),
+      play(f.middle, [NARROW, WIDE], 550, 700),
+      play(f.top, [{ transform: FOLD_TOP }, { transform: FLAT }], 550, 450),
+      play(f.bottom, [{ transform: FOLD_BOTTOM }, { transform: FLAT }], 550, 700),
+    ]);
+    if (!live()) return;
+    modal.el.classList.add("reading"); // สลับเป็นแผ่นจริงในเฟรมเดียวกัน
+    resetStage();
+    modal.state = "open";
+  } catch { /* ถูกยกเลิกเพราะกดปิดระหว่างเปิด */ }
+}
+
+async function closeIntoEnvelope() {
+  resetStage();
+  const p = stageParts(), run = modal.run;
+  const envelope = [p.back, p.flap, p.front];
+  const live = () => run === modal.run;
+  p.stage.hidden = false;
+  const f = buildFold(p); // พับจากตำแหน่งที่เลื่อนอ่านอยู่ตอนนั้น
+  envelope.forEach((el) => { play(el, [HIDDEN_ENV, HIDDEN_ENV], 1); });
+  p.flap.style.zIndex = 1;
+  play(p.flap, [{ transform: "rotateX(180deg)" }, { transform: "rotateX(180deg)" }], 1);
+  modal.el.classList.remove("reading");
+  try {
+    await Promise.all([
+      play(f.bottom, [{ transform: FLAT }, { transform: FOLD_BOTTOM }], 550),
+      play(f.middle, [WIDE, NARROW], 550),
+      play(f.top, [{ transform: FLAT }, { transform: FOLD_TOP }], 550, 250),
+      play(p.paper, [{ transform: "none" }, { transform: f.out }], 700, 450),
+      ...envelope.map((el) => play(el, [HIDDEN_ENV, SHOWN_ENV], 450, 700)),
+    ]);
+    await play(p.paper, [{ transform: f.out }, { transform: f.inside }], 500);
+    if (!live()) return;
+    p.flap.style.zIndex = ""; // ฝาซองกลับมาปิดทับด้านหน้า
+    await play(p.flap, [{ transform: "rotateX(180deg)" }, { transform: "rotateX(0deg)" }], 420);
+    await play(p.stage, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(40px)" }], 350, 200);
+  } catch { /* ถูกยกเลิก */ }
+}
 
 function openLetter(id, btn) {
   const l = allLetters().find((x) => x.id === id);
-  if (!l || l.locked) return;
+  if (!l || l.locked || modal.state !== "closed") return;
   localStorage.setItem(`ols_read_${id}`, "1");
   logAction("open_letter", id);
-  const show = () => {
-    modal.body.innerHTML = `
+  modal.body.innerHTML = `
       ${l.unlock_at ? `<p class="letter-date">${esc(fmtDate(l.unlock_at))}</p>` : ""}
       <h2 id="letter-title">${esc(l.title)}</h2>
       ${l.content ? paragraphs(l.content) : `<p class="muted">จดหมายฉบับนี้กำลังเขียนอยู่ เร็ว ๆ นี้จะมาให้อ่าน</p>`}
-      ${l.signature ? `<p class="sign">${esc(l.signature)}</p>` : ""}
-      <div class="wax" aria-hidden="true">${ic("heart")}</div>`;
-    // ให้ข้อความค่อย ๆ ปรากฏทีละย่อหน้า
-    [...modal.body.children].forEach((el, i) => el.style.setProperty("--i", Math.min(i, 10)));
-    modal.last = btn || null;
-    modal.el.hidden = false;
-    modal.el.scrollTop = 0;
-    document.body.style.overflow = "hidden";
-    requestAnimationFrame(() => modal.el.classList.add("show"));
-    $("#letter-close").focus();
-  };
-  if (btn && !REDUCED_MOTION) {
-    btn.classList.add("open");
-    setTimeout(show, 650);
-  } else show();
+      ${l.signature ? `<p class="sign">${esc(l.signature)}</p>` : ""}`;
+  resetStage();
+  modal.last = btn || null;
+  modal.el.classList.remove("reading");
+  modal.el.hidden = false;
+  modal.el.scrollTop = 0;
+  document.body.style.overflow = "hidden";
+  requestAnimationFrame(() => modal.el.classList.add("show"));
+  $("#letter-close").focus();
+  if (REDUCED_MOTION) {
+    modal.state = "open";
+    modal.el.classList.add("reading");
+    return;
+  }
+  modal.state = "opening";
+  openFromEnvelope();
 }
 
-function closeLetter() {
-  if (modal.el.hidden) return;
+async function closeLetter() {
+  if (modal.state === "closed" || modal.state === "closing") return;
+  const wasOpen = modal.state === "open";
+  modal.state = "closing";
+  // กดปิดระหว่างที่ยังเปิดไม่เสร็จ = ปิดเลย ไม่ต้องเล่นฉากพับ
+  if (wasOpen && !REDUCED_MOTION) {
+    await closeIntoEnvelope();
+  }
   modal.el.classList.remove("show");
   const done = () => {
+    resetStage();
     modal.el.hidden = true;
+    modal.el.classList.remove("reading");
+    modal.state = "closed";
     document.body.style.overflow = "";
     const b = modal.last;
     if (b) {
-      b.classList.remove("open");
       const n = b.querySelector(".envelope-note");
       if (n) n.textContent = "อ่านแล้ว";
       b.focus();
@@ -1673,6 +1801,10 @@ function bindEvents() {
   view.addEventListener("click", onAdminClick);
 
   $("#letter-close").addEventListener("click", closeLetter);
+  // ห้ามเลื่อนระหว่างพับ/คลี่ ไม่งั้นแผ่นจริงกับแผ่นที่กำลังขยับจะไม่ตรงกัน
+  const holdScroll = (e) => { if (modal.state !== "open") e.preventDefault(); };
+  modal.el.addEventListener("wheel", holdScroll, { passive: false });
+  modal.el.addEventListener("touchmove", holdScroll, { passive: false });
   modal.el.addEventListener("click", (e) => { if (e.target === modal.el) closeLetter(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeLetter(); });
   $("#lightbox-close").addEventListener("click", closeLightbox);

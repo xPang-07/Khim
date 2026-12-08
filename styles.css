@@ -724,9 +724,6 @@ body { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   position: relative; width: min(620px, 100%); height: max-content; margin: auto; border-radius: 2px; color: #3d2f2a;
   background-color: #f8f0dc;
   background-image:
-    /* รอยพับสามทบ */
-    linear-gradient(to bottom, transparent calc(33.3% - 18px), rgba(120, 90, 50, .09) 33.3%, rgba(255, 255, 255, .35) calc(33.3% + 2px), transparent calc(33.3% + 20px)),
-    linear-gradient(to bottom, transparent calc(66.6% - 18px), rgba(120, 90, 50, .09) 66.6%, rgba(255, 255, 255, .35) calc(66.6% + 2px), transparent calc(66.6% + 20px)),
     /* ขอบกระดาษเหลืองตามอายุ */
     radial-gradient(ellipse at center, transparent 62%, rgba(160, 120, 60, .17)),
     /* เนื้อกระดาษ */
@@ -744,19 +741,24 @@ body { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .letter-body p { white-space: pre-line; text-shadow: 0 0 .4px rgba(61, 47, 42, .45); }
 .letter-body .letter-date { margin: 0; text-align: right; font-size: .9rem; color: #7d675c; }
 .letter-body .sign { text-align: right; font-size: 1.15rem; font-weight: 500; color: var(--rose-deep); }
-.wax { width: 58px; height: 58px; margin: 0 0 0 auto; display: grid; place-items: center; border-radius: 47% 53% 50% 50% / 52% 48% 52% 48%; background: radial-gradient(circle at 35% 30%, #c4545c, #8e2634 70%); color: #f3c9c4; box-shadow: 0 3px 6px rgba(70, 20, 20, .4), inset 0 0 0 5px rgba(90, 15, 25, .28); transform: rotate(-9deg); }
-.wax .ic { width: 24px; height: 24px; fill: currentColor; stroke: none; }
-/* คลี่กระดาษออกจากรอยพับ แล้วข้อความค่อย ๆ ปรากฏ */
-.letter-modal.show .letter-sheet { animation: unfold 1s cubic-bezier(.25, .8, .25, 1) backwards; }
-.letter-modal.show .letter-body > * { animation: ink-in .8s ease backwards; animation-delay: calc(.55s + var(--i, 0) * .22s); }
-@keyframes unfold {
-  0% { opacity: 0; transform: perspective(1200px) translateY(70px) rotateX(38deg) scale(.9); clip-path: inset(33% -20px 40% -20px); }
-  35% { opacity: 1; }
-  100% { transform: none; clip-path: inset(-20px -20px -40px -20px); }
-}
-@keyframes ink-in { from { opacity: 0; filter: blur(2px); } }
+/* ฉากซองจดหมาย (ตัวควบคุมจังหวะอยู่ใน app.js) */
+.env-stage { --w: min(340px, 84vw, 60vh); --h: calc(var(--w) * .62); position: fixed; left: calc(50% - var(--w) / 2); top: calc(50% - var(--h) / 2); width: var(--w); height: var(--h); z-index: 1; pointer-events: none; }
+.env-back, .env-flap, .env-front { position: absolute; inset: 0; }
+.env-back { z-index: 0; border-radius: 10px; background: #d9bfae; box-shadow: 0 18px 40px rgba(0, 0, 0, .4); }
+.env-paper { position: absolute; z-index: 2; }
+.fold { position: absolute; left: 0; width: 100%; transform-style: preserve-3d; }
+.fold-mid { z-index: 1; }
+.fold-top { z-index: 2; transform-origin: bottom center; }
+.fold-bottom { z-index: 3; transform-origin: top center; }
+.face, .rear { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.rear { background: #f3e9d2; transform: rotateX(180deg); box-shadow: inset 0 0 24px rgba(160, 120, 60, .14); }
+.face > .letter-sheet { position: absolute; left: 0; margin: 0; }
+.env-front { z-index: 3; border-radius: 10px; background: linear-gradient(160deg, #fbe6e3, var(--rose-beige)); clip-path: polygon(0 0, 50% 56%, 100% 0, 100% 100%, 0 100%); }
+.env-flap { z-index: 4; bottom: 42%; background: var(--soft-pink); clip-path: polygon(0 0, 100% 0, 50% 100%); transform-origin: top center; }
+/* แผ่นจริงสลับเข้า/ออกทันทีโดยไม่เฟด ส่วนสำเนาในฉากพับแสดงเสมอ */
+.env-stage ~ .letter-sheet { opacity: 0; }
+.letter-modal.reading .env-stage ~ .letter-sheet { opacity: 1; }
 .sheet-close { position: fixed; top: calc(12px + var(--sat)); right: 14px; z-index: 2; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(255, 250, 240, .92); color: #6b4a3c; cursor: pointer; }
-@media (prefers-reduced-motion: reduce) { .letter-modal.show .letter-body > * { animation-delay: 0s; } }
 
 /* toast */
 .toast { position: fixed; left: 50%; bottom: calc(var(--nav-h) + var(--sab) + 84px); z-index: 120; max-width: calc(100% - 32px); padding: 12px 20px; border-radius: 999px; background: var(--ink); color: #fff; font-size: .95rem; text-align: center; opacity: 0; transform: translate(-50%, 16px); pointer-events: none; transition: opacity .3s ease, transform .3s ease; }

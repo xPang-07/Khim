@@ -12,8 +12,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Mali:wght@400;500;600&family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=6" />
-  <link rel="stylesheet" href="admin.css" />
+  <link rel="stylesheet" href="styles.css?v=7" />
+  <link rel="stylesheet" href="admin.css?v=7" />
 </head>
 <body>
   <div class="paper-bg" aria-hidden="true"></div>
@@ -26,7 +26,6 @@
       <a href="#/letters" data-route="letters"><i data-icon="mail"></i><span>จดหมาย</span></a>
       <a href="#/journey" data-route="journey"><i data-icon="heart"></i><span>เรื่องราว<b class="full">ของเรา</b></span></a>
       <a href="#/albums" data-route="albums"><i data-icon="image"></i><span>อัลบั้ม</span></a>
-      <a href="#/admin" data-route="admin" id="admin-link" hidden><i data-icon="settings"></i><span>ผู้ดูแล</span></a>
     </nav>
     <button class="link-btn" type="button" id="logout-btn" hidden>ออกจากระบบ</button>
   </header>
@@ -58,8 +57,26 @@
     <button class="lightbox-nav next" id="lightbox-next" aria-label="รูปถัดไป" data-icon="right"></button>
   </div>
 
+  <div class="fabs" id="fabs" hidden>
+    <button type="button" class="fab" id="edit-fab" aria-label="โหมดแก้ไขหน้าเว็บ" data-icon="settings" hidden></button>
+    <button type="button" class="fab book-fab" id="diary-fab" aria-label="เปิดสมุดไดอารี่" data-icon="book"></button>
+  </div>
+
+  <div class="letter-modal diary-modal" id="diary" hidden role="dialog" aria-modal="true" aria-label="สมุดไดอารี่">
+    <button class="sheet-close" id="diary-close" type="button" aria-label="ปิดสมุด" data-icon="x"></button>
+    <div class="book">
+      <article class="letter-sheet"><div class="letter-body" id="diary-body"></div></article>
+    </div>
+    <div class="diary-bar" id="diary-bar"></div>
+  </div>
+
+  <div class="drawer" id="drawer" hidden role="dialog" aria-modal="true" aria-label="แก้ไขเนื้อหา">
+    <button class="sheet-close" id="drawer-close" type="button" aria-label="ปิดแผงแก้ไข" data-icon="x"></button>
+    <div class="drawer-panel" id="admin-edit-drawer"></div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

@@ -25,6 +25,8 @@ const ICON_PATHS = {
   mail: '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="m3.5 7 8.5 6.5L20.5 7"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  book: '<path d="M5 4.5A2 2 0 0 1 7 2.5h12v16H7a2 2 0 0 0-2 2z"/><path d="M5 20.5a2 2 0 0 0 2 1h12v-3M9 7h6M9 10.5h4"/>',
+  pencil: '<path d="M4 20l1-4.5L16 4.5a2.1 2.1 0 0 1 3 3L8 18.5z"/><path d="m14 6.5 3 3"/>',
   lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
   left: '<path d="m14.5 5-7 7 7 7"/>', right: '<path d="m9.5 5 7 7-7 7"/>',
   up: '<path d="m5 14.5 7-7 7 7"/>', down: '<path d="m5 9.5 7 7 7-7"/>',
@@ -42,7 +44,6 @@ const ACCENTS = {
 const HOME_SECTIONS = {
   counter: "นับเวลาที่เป็นแฟนกัน",
   anniversary: "นับถอยหลังวันครบรอบรายเดือน",
-  countdown: "นับถอยหลังจดหมายฉบับถัดไป",
   quote: "คำพูด / ข้อความพิเศษ",
   memories: "ความทรงจำล่าสุด",
   albums: "อัลบั้ม",
@@ -58,7 +59,7 @@ const DEFAULT_SETTINGS = {
   accent: "pink", hearts: true,
   home_sections: [
     { id: "counter", on: true }, { id: "anniversary", on: true },
-    { id: "countdown", on: true }, { id: "quote", on: true },
+    { id: "quote", on: true },
     { id: "memories", on: true }, { id: "albums", on: true }, { id: "links", on: false },
   ],
   journey_hidden: true,
@@ -157,6 +158,7 @@ const CODE_KEY = "ols_code"; // รหัสลับที่ผ่านแล
 let store = emptyStore();
 let entranceMode = "guest"; // "guest" หรือ "admin"
 let draft = null;           // ข้อมูลที่กำลังแก้ไขในหน้าผู้ดูแล
+let editMode = false;       // ผู้ดูแลเปิดโหมดแก้ไขบนหน้าเว็บ
 
 let lastRefresh = 0;
 let lastHash = null;
@@ -214,18 +216,6 @@ function splitMs(ms) {
     minutes: Math.floor((total % 3600) / 60),
     seconds: total % 60,
   };
-}
-
-function countdownHtml(iso) {
-  const r = splitMs(Date.parse(iso) - Date.now());
-  const pad = (n) => String(n).padStart(2, "0");
-  return `
-    <div class="countdown" data-countdown="${esc(iso)}">
-      <div><strong data-u="days">${r.days}</strong><span>วัน</span></div>
-      <div><strong data-u="hours">${pad(r.hours)}</strong><span>ชั่วโมง</span></div>
-      <div><strong data-u="minutes">${pad(r.minutes)}</strong><span>นาที</span></div>
-      <div><strong data-u="seconds">${pad(r.seconds)}</strong><span>วินาที</span></div>
-    </div>`;
 }
 
 function emptyState(text) {
@@ -287,9 +277,10 @@ function logAction(event, id) {
 }
 
 let loadedAdmin = false;
+const wantsFullData = () => routeParts()[0] === "admin" || (editMode && isAdminSession());
 
 async function loadData() {
-  loadedAdmin = routeParts()[0] === "admin";
+  loadedAdmin = wantsFullData();
   const { rows = [] } = await api("list", { as_guest: !loadedAdmin });
   const of = (kind) =>
     rows.filter((r) => r.kind === kind).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
@@ -311,7 +302,7 @@ async function loadData() {
 // ค่าที่เคยบันทึกไว้อาจยังไม่มีส่วนครบรอบ หรือยังมีส่วนวันเกิดที่เอาออกแล้ว
 function withNewSections(saved) {
   const list = structuredCloneSafe(Array.isArray(saved) ? saved : DEFAULT_SETTINGS.home_sections)
-    .filter((x) => x.id !== "birthdays");
+    .filter((x) => !["birthdays", "countdown"].includes(x.id));
   if (!list.some((x) => x.id === "anniversary")) {
     list.splice(list.findIndex((x) => x.id === "counter") + 1, 0, { id: "anniversary", on: true });
   }
@@ -355,6 +346,9 @@ async function logout() {
   sessionStorage.removeItem(ADMIN_KEY);
   sessionStorage.removeItem(CODE_KEY);
   draft = null;
+  editMode = false;
+  closeDrawer(true);
+  closeDiary(true);
   location.hash = "";
   try { await loadData(); } catch { /* ใช้ข้อมูลเดิม */ }
   renderApp();
@@ -363,8 +357,9 @@ async function logout() {
 // หน้าผู้ใช้แสดงข้อมูลเหมือนที่ผู้ชมเห็นจริง (ซ่อนที่ยังไม่เผยแพร่/ยังไม่ถึงเวลา) ส่วนห้องผู้ดูแลเห็นทั้งหมด
 async function onRoute() {
   const adm = routeParts()[0] === "admin";
+  if (!$("#drawer").hidden) closeDrawer(true);
   if (!adm) draft = null;
-  if (isAdminSession() && loadedAdmin !== adm) {
+  if (isAdminSession() && loadedAdmin !== wantsFullData()) {
     try { await loadData(); } catch { /* ใช้ข้อมูลเดิม */ }
   }
   renderApp();
@@ -376,6 +371,7 @@ async function onRoute() {
 function renderEntrance() {
   document.body.classList.remove("unlocking");
   $("#site-header").hidden = true;
+  $("#fabs").hidden = true;
   const isAdm = entranceMode === "admin";
   const label = isAdm ? "รหัสผู้ดูแล" : "รหัสลับ";
 
@@ -437,7 +433,7 @@ async function onCodeSubmit(e) {
     document.body.classList.add("unlocking");
     setTimeout(() => {
       document.body.classList.remove("unlocking");
-      location.hash = entranceMode === "admin" ? "#/admin" : "#/home";
+      location.hash = "#/home";
       renderApp();
     }, REDUCED_MOTION ? 50 : 1000);
     return;
@@ -474,7 +470,10 @@ function renderApp() {
   }
   const admin = isAdminSession();
   $("#site-header").hidden = false;
-  $("#admin-link").hidden = !admin;
+  $("#fabs").hidden = false;
+  $("#edit-fab").hidden = !admin;
+  $("#edit-fab").classList.toggle("on", admin && editMode);
+  $("#edit-fab").setAttribute("aria-pressed", String(admin && editMode));
   $("#logout-btn").hidden = false;
   document.querySelectorAll(".site-nav a[data-route]").forEach((a) => {
     a.classList.toggle("active", a.dataset.route === name);
@@ -499,6 +498,7 @@ function renderApp() {
     view.focus({ preventScroll: true });
   }
   if (name === "journey") observeTimeline();
+  if (admin && editMode && name !== "admin") decorateForEdit(name);
   if (name === "admin") $(".admin-tabs a.active")?.scrollIntoView({ inline: "center", block: "nearest" });
 }
 
@@ -601,10 +601,6 @@ function homeSection(id) {
       const inner = LIVE[id](s);
       return inner ? wrap(`<div data-live="${id}" aria-live="off">${inner}</div>`) : "";
     }
-    case "countdown": {
-      const up = store.letters.filter((l) => l.locked && l.unlock_at).sort((a, b) => Date.parse(a.unlock_at) - Date.parse(b.unlock_at))[0];
-      return up ? wrap(`<div class="card"><p class="eyebrow">จดหมายฉบับถัดไป</p><h2>${esc(up.title)}</h2><p class="muted">เปิดวันที่ ${esc(fmtDateTime(up.unlock_at))}</p>${countdownHtml(up.unlock_at)}</div>`) : "";
-    }
     case "quote":
       return s.quote_text ? wrap(`<blockquote class="quote">${esc(s.quote_text)}${s.quote_by ? `<cite>— ${esc(s.quote_by)}</cite>` : ""}</blockquote>`) : "";
     case "memories": {
@@ -664,7 +660,7 @@ function renderJourney() {
       ? `<div class="timeline">${memories.map(timelineItem).join("")}</div>`
       : emptyState("ความทรงจำของบทนี้จะมาอยู่ตรงนี้");
     return `
-      <section class="chapter">
+      <section class="chapter" data-chapter-id="${esc(c.id)}">
         <div class="section-head">
           <p class="eyebrow">บท</p>
           <h2>${esc(c.title)}</h2>
@@ -689,7 +685,7 @@ function timelineItem(m) {
     .map((img, i) => `<button type="button" data-photo-set="memory:${esc(m.id)}" data-index="${i}" aria-label="ดูรูปที่ ${i + 1}"><img src="${esc(img.src)}" alt="${esc(img.caption || m.title)}" loading="lazy" /></button>`)
     .join("");
   return `
-    <div class="timeline-item">
+    <div class="timeline-item" data-memory-id="${esc(m.id)}">
       <article class="polaroid">
         ${photos ? `<div class="photo-grid">${photos}</div>` : ""}
         <h3 class="polaroid-title">${esc(m.title)}</h3>
@@ -1788,17 +1784,6 @@ async function tick() {
   });
 
   let expired = false;
-  document.querySelectorAll("[data-countdown]").forEach((el) => {
-    const ms = Date.parse(el.dataset.countdown) - Date.now();
-    if (ms <= 0) expired = true;
-    const r = splitMs(ms);
-    const pad = (n) => String(n).padStart(2, "0");
-    el.querySelector('[data-u="days"]').textContent = r.days;
-    el.querySelector('[data-u="hours"]').textContent = pad(r.hours);
-    el.querySelector('[data-u="minutes"]').textContent = pad(r.minutes);
-    el.querySelector('[data-u="seconds"]').textContent = pad(r.seconds);
-  });
-
   document.querySelectorAll("[data-unlock]").forEach((el) => {
     if (Date.parse(el.dataset.unlock) <= Date.now()) expired = true;
     el.textContent = timeLeft(el.dataset.unlock);
@@ -1806,13 +1791,352 @@ async function tick() {
 
   // เมื่อถึงเวลาเปิด ให้ดึงข้อมูลใหม่จากเซิร์ฟเวอร์ (เซิร์ฟเวอร์เป็นคนตัดสินว่าเปิดแล้วหรือยัง)
   const onAdminRoute = routeParts()[0] === "admin";
-  if (expired && !onAdminRoute && Date.now() - lastRefresh > 15000) {
+  if (expired && !onAdminRoute && drawer.el.hidden && Date.now() - lastRefresh > 15000) {
     lastRefresh = Date.now();
     try {
       await loadData();
       renderApp();
     } catch { /* จะลองใหม่ในรอบถัดไป */ }
   }
+}
+
+/* =========================================================
+   โหมดแก้ไขบนหน้าเว็บ (ผู้ดูแล)
+   ========================================================= */
+const drawer = { el: $("#drawer"), body: $("#admin-edit-drawer") };
+
+async function toggleEditMode() {
+  if (!isAdminSession()) return;
+  editMode = !editMode;
+  try {
+    await loadData();
+  } catch (err) {
+    editMode = !editMode;
+    return setNotice(err.message, true);
+  }
+  if (routeParts()[0] === "admin") location.hash = "#/home";
+  else renderApp();
+}
+
+function editButton(target, label, icon = "pencil") {
+  return `<button type="button" class="edit-btn" data-edit="${esc(target)}" aria-label="${esc(label)}">${ic(icon)}<span>${esc(label)}</span></button>`;
+}
+
+// ใส่ปุ่มแก้ไขลงบนหน้าที่แสดงอยู่
+function decorateForEdit(page) {
+  const actions = {
+    home: [["settings:site", "แก้ไขหน้าแรกและธีม"], ["secret:secret", "รหัสลับ"]],
+    letters: [["letter:new", "เพิ่มจดหมาย"]],
+    journey: [["chapter:new", "เพิ่มบท"], ["memory:new", "เพิ่มความทรงจำ"], ["settings:site", "ซ่อน/เปิดหน้านี้"]],
+    albums: [["album:new", "เพิ่มอัลบั้ม"]],
+  }[page] || [];
+  view.insertAdjacentHTML("afterbegin", `<div class="edit-bar"><strong>โหมดแก้ไข</strong>${actions
+    .map(([t, l]) => editButton(t, l, t.endsWith(":new") ? "pencil" : "settings")).join("")}</div>`);
+
+  view.querySelectorAll("[data-letter]").forEach((card) => {
+    const l = store.letters.find((x) => x.id === card.dataset.letter);
+    if (!l) return;
+    const status = !l.published ? "ซ่อนอยู่" : l.unlock_at && Date.parse(l.unlock_at) > Date.now() ? `ล็อกถึง ${fmtDateTime(l.unlock_at)}` : "";
+    card.parentElement.insertAdjacentHTML("beforeend", `<div class="edit-row">${editButton(`letter:${l.id}`, "แก้ไข")}<span class="muted small-text">${esc(status)}</span></div>`);
+  });
+  view.querySelectorAll("[data-album]").forEach((card) => {
+    const wrap = document.createElement("div");
+    card.replaceWith(wrap);
+    wrap.append(card);
+    wrap.insertAdjacentHTML("beforeend", `<div class="edit-row">${editButton(`album:${card.dataset.album}`, "แก้ไข")}</div>`);
+  });
+  view.querySelectorAll("[data-chapter-id] > .section-head").forEach((head) => {
+    head.insertAdjacentHTML("beforeend", `<div class="edit-row">${editButton(`chapter:${head.parentElement.dataset.chapterId}`, "แก้ไขบท")}</div>`);
+  });
+  view.querySelectorAll("[data-memory-id]").forEach((item) => {
+    item.insertAdjacentHTML("beforeend", `<div class="edit-row">${editButton(`memory:${item.dataset.memoryId}`, "แก้ไข")}</div>`);
+  });
+}
+
+function openDrawer(target) {
+  if (!isAdminSession() || !loadedAdmin) return;
+  const [kind, ...rest] = target.split(":");
+  draft = makeDraft(kind, rest.join(":"));
+  drawer.body.innerHTML = editorHtml();
+  drawer.body.id = "admin-edit"; // ตัวช่วยแก้ไขเดิม (อัปโหลด/เรียงรูป) มองหา id นี้
+  drawer.el.hidden = false;
+  drawer.body.scrollTop = 0;
+  document.body.style.overflow = "hidden";
+}
+
+function closeDrawer(force = false) {
+  if (drawer.el.hidden) return;
+  if (!force && draft?.dirty && !confirm("มีการแก้ไขที่ยังไม่ได้บันทึก ต้องการปิดไหม?")) return;
+  draft = null;
+  drawer.el.hidden = true;
+  drawer.body.innerHTML = "";
+  drawer.body.id = "admin-edit-drawer";
+  document.body.style.overflow = "";
+}
+
+async function drawerCommit(work, message) {
+  try {
+    await work();
+    await loadData();
+    closeDrawer(true);
+    renderApp();
+    setNotice(message);
+  } catch (err) {
+    setNotice(err.message, true);
+  }
+}
+
+function drawerSave() {
+  if (!draft) return;
+  const { kind, id, sort_order } = draft;
+  const data = collectData();
+  if (kind === "secret" && !data.code) return setNotice("กรุณาใส่รหัสลับใหม่ก่อนบันทึก", true);
+  if (data.title !== undefined && !String(data.title).trim()) return setNotice("กรุณาใส่ชื่อก่อนบันทึก", true);
+  setNotice("กำลังบันทึก...");
+  return drawerCommit(() => api("save", { kind, id, sort_order, data }), "บันทึกแล้ว ✓");
+}
+
+function onDrawerClick(e) {
+  if (e.target === drawer.el) return closeDrawer();
+  const btn = e.target.closest("[data-act]");
+  if (!btn || !draft) return;
+  const act = btn.dataset.act;
+  if (act === "save") return drawerSave();
+  if (act === "back") return closeDrawer();
+  if (act === "delete") {
+    const { kind, id } = draft;
+    if (!confirm("ลบรายการนี้ใช่ไหม? ไม่สามารถย้อนกลับได้")) return;
+    return drawerCommit(() => api("delete", { kind, id }), "ลบรายการแล้ว");
+  }
+  if (act === "dup") {
+    const { kind } = draft;
+    const data = collectData();
+    data.title = `${data.title || ""} (สำเนา)`;
+    return drawerCommit(() => api("save", { kind, id: newId(kind), sort_order: nextSort(kind), data }), "คัดลอกแล้ว");
+  }
+  handleAct(btn); // จัดการรูปภาพและลำดับส่วนต่าง ๆ
+}
+
+/* =========================================================
+   ไดอารี่: สมุดหนึ่งหน้าต่อหนึ่งวัน ใช้กระดาษแบบเดียวกับจดหมาย
+   ========================================================= */
+const diary = {
+  el: $("#diary"), body: $("#diary-body"), book: $("#diary .book"),
+  days: [], page: 0, writing: null, busy: false,
+};
+
+const diaryApi = (action, body = {}) => api(action, { code: sessionStorage.getItem(CODE_KEY) || undefined, ...body });
+
+const fmtDay = (ms) => new Date(ms).toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: CONFIG.timezone });
+const fmtTime = (ms) => `${new Date(ms).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", timeZone: CONFIG.timezone })} น.`;
+
+function groupByDay(entries) {
+  const days = [];
+  entries.slice().sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).forEach((entry) => {
+    const key = isoDay(Date.parse(entry.created_at));
+    if (days[days.length - 1]?.key !== key) days.push({ key, entries: [] });
+    days[days.length - 1].entries.push(entry);
+  });
+  return days;
+}
+
+async function loadDiary(focusId) {
+  const { entries = [] } = await diaryApi("diary_list");
+  diary.days = groupByDay(entries);
+  const found = diary.days.findIndex((d) => d.entries.some((x) => x.id === focusId));
+  diary.page = found >= 0 ? found : Math.max(0, diary.days.length - 1);
+}
+
+function diaryPageHtml() {
+  const day = diary.days[diary.page];
+  if (!day) return `<h2>สมุดบันทึกของเรา</h2><p>ยังไม่มีบันทึก กด "เขียนบันทึก" เพื่อเริ่มหน้าแรก</p>`;
+  const admin = isAdminSession();
+  return `<h2>${esc(fmtDay(Date.parse(day.entries[0].created_at)))}</h2>${day.entries.map((x) => `
+    <p class="diary-time">${esc(fmtTime(Date.parse(x.created_at)))}${admin ? `
+      <button type="button" data-diary="edit" data-id="${esc(x.id)}">แก้ไข</button>
+      <button type="button" data-diary="delete" data-id="${esc(x.id)}">ลบ</button>` : ""}</p>
+    <p>${esc(x.text)}</p>`).join("")}`;
+}
+
+function renderDiary() {
+  const w = diary.writing;
+  diary.body.innerHTML = w
+    ? `<h2>${esc(fmtDay(w.at))}</h2>
+       <p class="diary-time">${w.id ? esc(fmtTime(w.at)) : "เวลาจะบันทึกให้อัตโนมัติ"}</p>
+       <textarea id="diary-text" maxlength="5000" rows="10" placeholder="วันนี้เป็นยังไงบ้าง..." aria-label="ข้อความไดอารี่">${esc(w.text)}</textarea>`
+    : diaryPageHtml();
+  const n = diary.days.length;
+  $("#diary-bar").innerHTML = w
+    ? `<button type="button" class="btn ghost" data-diary="cancel">ยกเลิก</button><button type="button" class="btn" data-diary="save">บันทึก</button>`
+    : `<button type="button" class="turn" data-diary="prev" aria-label="หน้าก่อน" ${diary.page <= 0 ? "disabled" : ""}>${ic("left")}</button>
+       <span>${n ? `หน้า ${diary.page + 1} / ${n}` : "หน้าว่าง"}</span>
+       <button type="button" class="turn" data-diary="next" aria-label="หน้าถัดไป" ${diary.page >= n - 1 ? "disabled" : ""}>${ic("right")}</button>
+       <button type="button" class="btn" data-diary="write">เขียนบันทึก</button>`;
+}
+
+// พลิกหน้า: ไปข้างหน้า = แผ่นเดิมพลิกออก, ย้อนกลับ = แผ่นก่อนหน้าพลิกกลับเข้ามา
+async function turnPage(step) {
+  const target = diary.page + step;
+  if (diary.busy || diary.writing || target < 0 || target >= diary.days.length) return;
+  if (REDUCED_MOTION) { diary.page = target; return renderDiary(); }
+  diary.busy = true;
+  const sheet = diary.book.querySelector(".letter-sheet");
+  const copyOf = () => {
+    const copy = sheet.cloneNode(true);
+    copy.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
+    copy.classList.add("turning");
+    copy.setAttribute("aria-hidden", "true");
+    return copy;
+  };
+  const FLAT_PAGE = { transform: "perspective(1800px) rotateY(0deg)", opacity: 1 };
+  const TURNED = { transform: "perspective(1800px) rotateY(-105deg)", opacity: 0 };
+  const from = diary.page;
+  let leaf;
+  if (step > 0) {
+    leaf = copyOf();
+    diary.page = target;
+    renderDiary();
+  } else {
+    diary.page = target;
+    renderDiary();
+    leaf = copyOf();
+    diary.page = from;
+    renderDiary();
+  }
+  diary.el.scrollTop = 0;
+  diary.book.append(leaf);
+  try {
+    await leaf.animate(step > 0 ? [FLAT_PAGE, TURNED] : [TURNED, FLAT_PAGE], { duration: 650, easing: "ease-in-out", fill: "both" }).finished;
+  } catch { /* ถูกยกเลิกตอนปิดสมุด */ }
+  leaf.remove();
+  diary.page = target;
+  renderDiary();
+  diary.busy = false;
+}
+
+async function openDiary() {
+  if (!diary.el.hidden) return;
+  diary.writing = null;
+  diary.days = [];
+  diary.el.hidden = false;
+  diary.el.scrollTop = 0;
+  document.body.style.overflow = "hidden";
+  diary.body.innerHTML = `<p>กำลังเปิดสมุด...</p>`;
+  $("#diary-bar").innerHTML = "";
+  requestAnimationFrame(() => diary.el.classList.add("show"));
+  $("#diary-close").focus();
+  try {
+    await loadDiary();
+    renderDiary();
+  } catch (err) {
+    diary.body.innerHTML = `<p>เปิดสมุดไม่ได้: ${esc(err.message)}</p><p>ลองออกจากระบบแล้วเข้าใหม่</p>`;
+  }
+}
+
+const diaryDirty = () => !!diary.writing && diary.writing.text.trim() !== diary.writing.original.trim();
+
+function closeDiary(force = false) {
+  if (diary.el.hidden) return;
+  if (!force && diaryDirty() && !confirm("ยังไม่ได้บันทึก ต้องการปิดสมุดไหม?")) return;
+  diary.writing = null;
+  diary.el.classList.remove("show");
+  diary.el.hidden = true;
+  document.body.style.overflow = "";
+}
+
+async function onDiaryClick(e) {
+  const btn = e.target.closest("[data-diary]");
+  if (!btn || diary.busy) return;
+  const act = btn.dataset.diary;
+  const entry = diary.days.flatMap((d) => d.entries).find((x) => x.id === btn.dataset.id);
+  if (act === "prev") return turnPage(-1);
+  if (act === "next") return turnPage(1);
+  if (act === "write" || (act === "edit" && entry)) {
+    const text = entry?.text || "";
+    diary.writing = { id: entry?.id, at: entry ? Date.parse(entry.created_at) : Date.now(), text, original: text };
+    renderDiary();
+    diary.el.scrollTop = 0;
+    return $("#diary-text").focus();
+  }
+  if (act === "cancel") {
+    if (diaryDirty() && !confirm("ทิ้งข้อความที่เขียนไว้ไหม?")) return;
+    diary.writing = null;
+    return renderDiary();
+  }
+  if (act === "save") {
+    const { id, text } = diary.writing;
+    if (!text.trim()) return setNotice("เขียนอะไรสักหน่อยก่อนบันทึกนะ", true);
+    diary.busy = true;
+    btn.disabled = true;
+    try {
+      const res = await diaryApi("diary_save", { id, text });
+      diary.writing = null;
+      setNotice("บันทึกลงสมุดแล้ว ✓");
+      await loadDiary(res.id);
+      renderDiary();
+    } catch (err) {
+      btn.disabled = false;
+      setNotice(err.message, true); // ข้อความที่เขียนยังอยู่
+    }
+    diary.busy = false;
+    return;
+  }
+  if (act === "delete" && entry && confirm("ลบบันทึกนี้ใช่ไหม? ไม่สามารถย้อนกลับได้")) {
+    try {
+      await api("delete", { kind: "diary", id: entry.id });
+      await loadDiary();
+      renderDiary();
+      setNotice("ลบบันทึกแล้ว");
+    } catch (err) {
+      setNotice(err.message, true);
+    }
+  }
+}
+
+function bindDiaryAndEditor() {
+  $("#diary-fab").addEventListener("click", openDiary);
+  $("#diary-close").addEventListener("click", () => closeDiary());
+  diary.el.addEventListener("click", onDiaryClick);
+  diary.el.addEventListener("input", (e) => {
+    if (e.target.id === "diary-text" && diary.writing) diary.writing.text = e.target.value;
+  });
+  let startX = null, startY = 0;
+  diary.book.addEventListener("touchstart", (e) => { startX = e.touches[0].clientX; startY = e.touches[0].clientY; }, { passive: true });
+  diary.book.addEventListener("touchend", (e) => {
+    if (startX === null) return;
+    const dx = e.changedTouches[0].clientX - startX;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(e.changedTouches[0].clientY - startY) * 1.5) turnPage(dx < 0 ? 1 : -1);
+    startX = null;
+  });
+
+  $("#edit-fab").addEventListener("click", toggleEditMode);
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-edit]");
+    if (btn) openDrawer(btn.dataset.edit);
+  });
+  drawer.el.addEventListener("click", onDrawerClick);
+  $("#drawer-close").addEventListener("click", () => closeDrawer());
+  drawer.el.addEventListener("input", onAdminInput);
+  drawer.el.addEventListener("change", (e) => {
+    if (e.target.type !== "file") return onAdminInput(e);
+    if (e.target.dataset.upload || e.target.dataset.uploadGallery) onAdminFile(e.target);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (!drawer.el.hidden) {
+      if (e.key === "Escape") closeDrawer();
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); drawerSave(); }
+      return;
+    }
+    if (diary.el.hidden) return;
+    if (e.key === "Escape") closeDiary();
+    if (diary.writing) return;
+    if (e.key === "ArrowLeft") turnPage(-1);
+    if (e.key === "ArrowRight") turnPage(1);
+  });
+  window.addEventListener("beforeunload", (e) => {
+    if (diaryDirty()) { e.preventDefault(); e.returnValue = ""; }
+  });
 }
 
 /* =========================================================
@@ -1882,6 +2206,7 @@ async function init() {
   initIcons();
   spawnHearts();
   bindEvents();
+  bindDiaryAndEditor();
   setInterval(tick, 1000);
 
   try {

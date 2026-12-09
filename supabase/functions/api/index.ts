@@ -140,6 +140,7 @@ Deno.serve(async (req) => {
         .from("content")
         .select("*")
         .neq("kind", "secret")
+        .neq("kind", "diary") // ไดอารี่อ่านได้ผ่าน diary_list ที่ตรวจรหัสเท่านั้น
         .order("sort_order", { ascending: true });
       if (error) return json({ error: error.message }, 500);
 
@@ -195,7 +196,7 @@ Deno.serve(async (req) => {
     case "delete": {
       if (!admin) return json({ error: "ไม่มีสิทธิ์ใช้งานส่วนผู้ดูแล" }, 401);
       const { kind, id } = body;
-      if (!KINDS.includes(kind) || typeof id !== "string") {
+      if (![...KINDS, "diary"].includes(kind) || typeof id !== "string") {
         return json({ error: "ข้อมูลไม่ถูกต้อง" }, 400);
       }
       const { error } = await sb.from("content").delete().eq("kind", kind).eq("id", id);
@@ -213,6 +214,58 @@ Deno.serve(async (req) => {
       if (error) return json({ error: error.message }, 500);
       const { data: pub } = sb.storage.from(BUCKET).getPublicUrl(path);
       return json({ signedUrl: data.signedUrl, publicUrl: pub.publicUrl });
+    }
+
+    // ไดอารี่: อ่านและเขียนได้เมื่อมีรหัสลับหรือรหัสผู้ดูแล
+    case "diary_list": {
+      if (!admin && !(await codeMatches(body.code))) return json({ error: "ไม่มีสิทธิ์" }, 401);
+      const { data, error } = await sb
+        .from("content")
+        .select("id, data")
+        .eq("kind", "diary")
+        .order("id", { ascending: false })
+        .limit(1000);
+      if (error) return json({ error: error.message }, 500);
+      const entries = (data ?? []).map((r) => ({
+        id: r.id,
+        text: r.data?.text ?? "",
+        created_at: r.data?.created_at,
+      }));
+      return json({ entries });
+    }
+
+    case "diary_save": {
+      if (!admin && !(await codeMatches(body.code))) return json({ error: "ไม่มีสิทธิ์" }, 401);
+      const text = typeof body.text === "string" ? body.text.trim() : "";
+      if (!text || text.length > 5000) return json({ error: "ข้อความว่างหรือยาวเกินไป" }, 400);
+
+      const now = new Date().toISOString(); // เวลาบันทึกมาจากเซิร์ฟเวอร์
+      let id = `diary-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+      let createdAt = now;
+      if (body.id) {
+        // แก้ของเดิมได้เฉพาะผู้ดูแล และคงเวลาเดิมไว้
+        if (!admin) return json({ error: "ไม่มีสิทธิ์แก้ไขบันทึก" }, 401);
+        const { data: old } = await sb
+          .from("content")
+          .select("data")
+          .eq("kind", "diary")
+          .eq("id", String(body.id))
+          .maybeSingle();
+        if (!old) return json({ error: "ไม่พบบันทึกนี้" }, 404);
+        id = String(body.id);
+        createdAt = old.data?.created_at ?? now;
+      }
+
+      const { error } = await sb.from("content").upsert(
+        { id, kind: "diary", sort_order: 0, published: true, data: { text, created_at: createdAt }, updated_at: now },
+        { onConflict: "kind,id" },
+      );
+      if (error) {
+        const needsSql = error.message.includes("content_kind_check");
+        return json({ error: needsSql ? "ยังไม่ได้รันไฟล์ supabase/diary.sql ในฐานข้อมูล" : error.message }, 500);
+      }
+      if (!admin && !body.id) notify("📔 มีบันทึกไดอารี่ใหม่");
+      return json({ ok: true, id });
     }
 
     default:

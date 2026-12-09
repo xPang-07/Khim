@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Mali:wght@400;500;600&family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=7" />
+  <link rel="stylesheet" href="styles.css?v=13" />
   <link rel="stylesheet" href="admin.css?v=7" />
 </head>
 <body>
@@ -64,10 +64,25 @@
 
   <div class="letter-modal diary-modal" id="diary" hidden role="dialog" aria-modal="true" aria-label="สมุดไดอารี่">
     <button class="sheet-close" id="diary-close" type="button" aria-label="ปิดสมุด" data-icon="x"></button>
-    <div class="book">
+    <div class="book closed">
+      <div class="book-cover" id="diary-cover" aria-hidden="true">
+        <div class="cover-front"><span class="cover-line"></span><strong>Pang Diary</strong></div>
+        <div class="cover-back"></div>
+      </div>
       <article class="letter-sheet"><div class="letter-body" id="diary-body"></div></article>
     </div>
+    <p class="diary-hint" id="diary-hint" aria-hidden="true">แตะสมุดเพื่อเปิด</p>
     <div class="diary-bar" id="diary-bar"></div>
+    <div class="diary-search" id="diary-search" hidden role="search">
+      <div class="diary-search-row">
+        <input type="search" id="diary-q" placeholder="ค้นหาคำในบันทึก" aria-label="ค้นหาคำ" />
+        <input type="date" id="diary-date" aria-label="ค้นหาตามวันที่" />
+        <button type="button" class="link-btn" id="diary-search-clear">ล้าง</button>
+        <button type="button" class="sheet-close" id="diary-search-close" aria-label="ปิดการค้นหา" data-icon="x"></button>
+      </div>
+      <p class="diary-search-msg" id="diary-search-msg" aria-live="polite"></p>
+      <ul class="diary-results" id="diary-results"></ul>
+    </div>
   </div>
 
   <div class="drawer" id="drawer" hidden role="dialog" aria-modal="true" aria-label="แก้ไขเนื้อหา">
@@ -77,6 +92,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=7"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

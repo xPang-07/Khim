@@ -1,13 +1,14 @@
 :root {
   --cream: #fbf5ef;
   --warm-white: #fffdfb;
-  --soft-pink: #f4d6d6;
-  --rose: #d98c94;
-  --rose-deep: #b86a74;
+  --soft-pink: #fde6f0;
+  --rose: #f8c8dc;
+  --rose-deep: #c4678d;
+  --rose-hover: #f2aec9;
   --rose-beige: #e8d3c4;
   --ink: #4a3b3e;
   --muted: #8a7478;
-  --line: rgba(184, 106, 116, 0.25);
+  --line: rgba(196, 103, 141, 0.28);
   --shadow: 0 10px 30px rgba(120, 70, 80, 0.12);
   --serif: "Noto Serif Thai", "Cormorant Garamond", Georgia, serif;
   --sans: "Sarabun", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -199,16 +200,17 @@ p { margin: 0 0 1em; }
   border: none;
   border-radius: 999px;
   background: var(--rose);
-  color: var(--warm-white);
+  color: var(--ink);
   font: inherit;
   font-size: 0.98rem;
+  font-weight: 500;
   cursor: pointer;
   text-decoration: none;
-  box-shadow: 0 6px 16px rgba(184, 106, 116, 0.25);
+  box-shadow: 0 6px 16px rgba(196, 103, 141, 0.22);
   transition: transform 0.2s ease, background 0.2s ease;
 }
 
-.btn:hover { background: var(--rose-deep); transform: translateY(-1px); }
+.btn:hover { background: var(--rose-hover); transform: translateY(-1px); }
 .btn:active { transform: translateY(0); }
 .btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
 
@@ -235,7 +237,7 @@ p { margin: 0 0 1em; }
 .field:focus {
   outline: none;
   border-color: var(--rose);
-  box-shadow: 0 0 0 4px rgba(217, 140, 148, 0.2);
+  box-shadow: 0 0 0 4px rgba(248, 200, 220, 0.6);
 }
 
 /* Entrance */
@@ -271,6 +273,34 @@ p { margin: 0 0 1em; }
 }
 
 .shake { animation: shake 0.5s ease; }
+
+/* ช่องกรอกรหัสแบบ OTP: รหัสลับ 6 ช่อง รหัสผู้ดูแล 4 ช่อง */
+.otp {
+  --otp-count: 6;
+  display: grid;
+  grid-template-columns: repeat(var(--otp-count), minmax(0, 1fr));
+  gap: 8px;
+  width: min(100%, calc(var(--otp-count) * 56px + (var(--otp-count) - 1) * 8px));
+  margin: 0 auto;
+}
+.otp-box {
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 1 / 1.15;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--warm-white);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.5rem;
+  text-align: center;
+  box-shadow: var(--shadow);
+  transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
+}
+.otp-box:focus { outline: none; border-color: var(--rose-deep); box-shadow: 0 0 0 4px rgba(248, 200, 220, 0.7); }
+.otp-box:disabled { opacity: .6; }
+@media (max-width: 380px) { .otp { gap: 6px; } .otp-box { font-size: 1.25rem; } }
 
 @keyframes shake {
   0%, 100% { transform: translateX(0); }
@@ -783,10 +813,15 @@ body { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 
 /* สมุดไดอารี่ */
 .diary-modal { flex-direction: column; align-items: center; padding-bottom: calc(100px + var(--sab)); }
-.book { position: relative; width: min(620px, 100%); margin: auto; }
-.book .letter-sheet { width: 100%; min-height: min(560px, 68dvh); }
+.book { position: relative; width: min(620px, 100%); margin: auto; perspective: 1400px; }
+/* หน้าสมุดขนาดคงที่ เนื้อหาที่เกินจะถูกแบ่งไปหน้าถัดไปใน app.js */
+.book { --page-h: min(560px, 68dvh); }
+.book .letter-sheet { width: 100%; height: var(--page-h); min-height: 0; }
+.book .diary-probe { position: absolute; left: 0; right: 0; top: 0; visibility: hidden; pointer-events: none; }
+.book .letter-body.writing { display: flex; flex-direction: column; }
+.book .letter-body.writing #diary-text { flex: 1; min-height: 0; resize: none; overflow-y: auto; }
 /* เงาสันสมุดด้านซ้าย */
-.book .letter-body { min-height: inherit; box-shadow: inset 18px 0 22px -18px rgba(90, 60, 30, .45); }
+.book .letter-body { height: 100%; min-height: 0; overflow: hidden; box-shadow: inset 18px 0 22px -18px rgba(90, 60, 30, .45); }
 .book .letter-sheet.turning { position: absolute; inset: 0; margin: 0; height: 100%; overflow: hidden; transform-origin: left center; z-index: 3; pointer-events: none; }
 .letter-body .diary-time { margin: 0; font-size: .85rem; color: var(--rose-deep); }
 .diary-time button { margin-left: 10px; border: 0; padding: 0 4px; background: none; color: #7d675c; font: inherit; text-decoration: underline; cursor: pointer; }
@@ -796,6 +831,44 @@ body { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .turn { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--soft-pink); color: var(--rose-deep); cursor: pointer; }
 .turn:disabled { opacity: .35; cursor: default; }
 .turn .ic { width: 22px; height: 22px; }
+
+/* ปกสมุด Pang Diary */
+.book-cover { position: absolute; inset: 0; z-index: 4; transform-style: preserve-3d; transform-origin: left center; pointer-events: none; }
+.cover-front, .cover-back { position: absolute; inset: 0; border-radius: 4px 12px 12px 4px; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.cover-front { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: #8a4a66; background: linear-gradient(135deg, #fde6f0, #f8c8dc); box-shadow: 0 18px 40px rgba(0, 0, 0, .5), inset 6px 0 10px rgba(150, 80, 95, .25); }
+.cover-front::before { content: ""; position: absolute; inset: 16px; border: 2px solid rgba(176, 108, 122, .45); border-radius: 4px 8px 8px 4px; }
+.cover-front strong { font-size: clamp(1.7rem, 8vw, 2.4rem); font-weight: 600; letter-spacing: .04em; text-shadow: 0 1px 0 rgba(255, 255, 255, .6); }
+.cover-line { width: 64px; height: 2px; background: rgba(176, 108, 122, .55); }
+.cover-back { transform: rotateY(180deg); background: #f6dde0; }
+.book.closed .letter-sheet { visibility: hidden; }
+/* ปกสมุดเปิดออกไปทางซ้าย (ทำงานคู่กับคลาส is-open ใน app.js) */
+.book .book-cover { transition: transform .9s cubic-bezier(.6, .1, .3, 1); }
+.book.is-open .book-cover { transform: rotateY(-165deg); }
+
+/* คำใบ้ให้แตะเปิดสมุด (จางเข้าหลัง 3 วินาที) */
+.diary-hint { margin: 22px 0 0; text-align: center; font-size: .95rem; color: #fbe9ef; opacity: 0; pointer-events: none; transition: opacity 1.2s ease; text-shadow: 0 1px 6px rgba(0, 0, 0, .4); }
+.diary-hint.on { opacity: .8; animation: hint-breathe 2.6s ease-in-out infinite; }
+@keyframes hint-breathe { 0%, 100% { opacity: .45; } 50% { opacity: .9; } }
+
+/* ช่องค้นหาในสมุด */
+.diary-search { position: fixed; left: 50%; top: calc(68px + var(--sat)); transform: translateX(-50%); z-index: 6; width: min(560px, calc(100% - 28px)); max-height: calc(100dvh - 150px - var(--sat)); display: flex; flex-direction: column; border-radius: 16px; background: var(--warm-white); color: var(--ink); box-shadow: 0 16px 40px rgba(0, 0, 0, .35); overflow: hidden; }
+.diary-search-row { display: flex; align-items: center; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.diary-search-row input[type="search"] { flex: 1 1 160px; min-width: 0; min-height: 42px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); font: inherit; font-size: 16px; }
+.diary-search-row input[type="date"] { flex: 0 1 160px; min-height: 42px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); font: inherit; font-size: 16px; }
+.diary-search-row input:focus { outline: none; border-color: var(--rose-deep); box-shadow: 0 0 0 4px rgba(248, 200, 220, .6); }
+.diary-search-row .link-btn { min-height: 40px; }
+.diary-search-row .sheet-close { position: static; margin-left: auto; }
+.diary-search-msg { margin: 0; padding: 10px 16px 0; font-size: .88rem; color: var(--muted); }
+.diary-results { list-style: none; margin: 0; padding: 6px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.diary-results button { display: block; width: 100%; padding: 10px 12px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.diary-results button:hover, .diary-results button:focus-visible { background: var(--soft-pink); outline: none; }
+.res-date { display: block; font-size: .8rem; color: var(--rose-deep); }
+.res-text { display: block; font-size: .95rem; line-height: 1.6; overflow-wrap: anywhere; }
+.diary-results mark { background: #f8c8dc; color: inherit; padding: 0 2px; border-radius: 3px; }
+@media (prefers-reduced-motion: reduce) { .diary-hint.on { animation: none; opacity: .8; } }
+.book { cursor: pointer; }
+.book textarea, .book button { cursor: auto; }
+.jump { max-width: 46vw; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: #6b4a3c; font: inherit; font-size: .85rem; }
 
 /* โหมดแก้ไขบนหน้าเว็บ */
 .edit-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 20px; padding: 12px; border: 2px dashed var(--rose); border-radius: 14px; background: var(--warm-white); }

@@ -235,7 +235,8 @@ Deno.serve(async (req) => {
     }
 
     case "diary_save": {
-      if (!admin && !(await codeMatches(body.code))) return json({ error: "ไม่มีสิทธิ์" }, 401);
+      // ผู้ชมอ่านได้อย่างเดียว เขียนหรือแก้ไขได้เฉพาะผู้ดูแล
+      if (!admin) return json({ error: "ไม่มีสิทธิ์เขียนบันทึก" }, 401);
       const text = typeof body.text === "string" ? body.text.trim() : "";
       if (!text || text.length > 5000) return json({ error: "ข้อความว่างหรือยาวเกินไป" }, 400);
 
@@ -264,7 +265,6 @@ Deno.serve(async (req) => {
         const needsSql = error.message.includes("content_kind_check");
         return json({ error: needsSql ? "ยังไม่ได้รันไฟล์ supabase/diary.sql ในฐานข้อมูล" : error.message }, 500);
       }
-      if (!admin && !body.id) notify("📔 มีบันทึกไดอารี่ใหม่");
       return json({ ok: true, id });
     }
 

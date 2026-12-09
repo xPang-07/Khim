@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Mali:wght@400;500;600&family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=13" />
+  <link rel="stylesheet" href="styles.css?v=16" />
   <link rel="stylesheet" href="admin.css?v=7" />
 </head>
 <body>
@@ -76,10 +76,15 @@
     <div class="diary-search" id="diary-search" hidden role="search">
       <div class="diary-search-row">
         <input type="search" id="diary-q" placeholder="ค้นหาคำในบันทึก" aria-label="ค้นหาคำ" />
-        <input type="date" id="diary-date" aria-label="ค้นหาตามวันที่" />
+        <button type="button" class="diary-date-btn" id="diary-date-btn" aria-haspopup="true" aria-expanded="false" aria-label="ค้นหาตามวันที่">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M3 9.5h18M8 3v3M16 3v3"/></svg>
+          <span class="diary-date-label" id="diary-date-label">เลือกวันที่</span>
+        </button>
+        <input type="hidden" id="diary-date" />
         <button type="button" class="link-btn" id="diary-search-clear">ล้าง</button>
         <button type="button" class="sheet-close" id="diary-search-close" aria-label="ปิดการค้นหา" data-icon="x"></button>
       </div>
+      <div class="diary-cal" id="diary-cal" hidden></div>
       <p class="diary-search-msg" id="diary-search-msg" aria-live="polite"></p>
       <ul class="diary-results" id="diary-results"></ul>
     </div>
@@ -92,6 +97,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=12"></script>
+  <script src="app.js?v=15"></script>
 </body>
 </html>

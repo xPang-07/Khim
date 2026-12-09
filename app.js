@@ -2297,6 +2297,8 @@ function openSearch() {
 function closeSearch() {
   const panel = $("#diary-search");
   if (panel) panel.hidden = true;
+  const cal = $("#diary-cal");
+  if (cal) cal.hidden = true;
 }
 
 function jumpToEntry(id) {
@@ -2308,14 +2310,121 @@ function jumpToEntry(id) {
   diary.el.scrollTop = 0;
 }
 
+function updateDateLabel() {
+  const v = $("#diary-date").value;
+  $("#diary-date-label").textContent = v ? fmtDateShort(v) : "เลือกวันที่";
+  $("#diary-date-btn").classList.toggle("has-value", !!v);
+}
+
+const fmtDateShort = (iso) => new Date(`${iso}T00:00:00+07:00`).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric", timeZone: CONFIG.timezone });
+
+let calView = { y: 0, m: 0 };
+let calMode = "day";   // "day" = เลือกวัน, "year" = เลือกปี
+let calYearStart = 0;  // ปีแรกของหน้าเลือกปี
+const calIso = (y, m, d) => `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+
+function toggleCal(force) {
+  const cal = $("#diary-cal");
+  const open = typeof force === "boolean" ? force : cal.hidden;
+  cal.hidden = !open;
+  $("#diary-date-btn").setAttribute("aria-expanded", String(open));
+  if (open) {
+    const sel = $("#diary-date").value;
+    const t = thToday();
+    calView = sel ? { y: +sel.slice(0, 4), m: +sel.slice(5, 7) - 1 } : { y: t.y, m: t.m };
+    calMode = "day";
+    renderCal();
+  }
+}
+
+function renderCal() {
+  const cal = $("#diary-cal");
+  const today = thToday();
+  const sel = $("#diary-date").value;
+  const beYear = (y) => y + 543; // แสดงเป็นปี พ.ศ. ให้ตรงกับที่ปฏิทินไทยใช้
+
+  if (calMode === "year") {
+    let years = "";
+    for (let y = calYearStart; y < calYearStart + 12; y++) {
+      const cls = ["cal-year", y === calView.y && "is-sel", y === today.y && "is-today"].filter(Boolean).join(" ");
+      years += `<button type="button" class="${cls}" data-cal-year="${y}">${beYear(y)}</button>`;
+    }
+    cal.innerHTML = `
+      <div class="cal-head">
+        <button type="button" class="cal-nav" data-cal-shift="-12" aria-label="ปีก่อนหน้า">‹</button>
+        <strong>${beYear(calYearStart)} – ${beYear(calYearStart + 11)}</strong>
+        <button type="button" class="cal-nav" data-cal-shift="12" aria-label="ปีถัดไป">›</button>
+      </div>
+      <div class="cal-years">${years}</div>`;
+    return;
+  }
+
+  const { y, m } = calView;
+  const first = new Date(Date.UTC(y, m, 1)).getUTCDay();
+  const days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const hasEntry = new Set(diary.days.map((d) => d.key));
+  const title = new Date(Date.UTC(y, m, 1)).toLocaleDateString("th-TH", { month: "long", year: "numeric", timeZone: "UTC" });
+  let cells = "";
+  for (let i = 0; i < first; i++) cells += `<span></span>`;
+  for (let d = 1; d <= days; d++) {
+    const iso = calIso(y, m, d);
+    const cls = ["cal-day",
+      iso === sel && "is-sel",
+      y === today.y && m === today.m && d === today.d && "is-today",
+      hasEntry.has(iso) && "has-entry"].filter(Boolean).join(" ");
+    cells += `<button type="button" class="${cls}" data-cal-day="${iso}" aria-label="${esc(fmtDate(iso))}">${d}</button>`;
+  }
+  cal.innerHTML = `
+    <div class="cal-head">
+      <button type="button" class="cal-nav" data-cal-shift="-1" aria-label="เดือนก่อนหน้า">‹</button>
+      <button type="button" class="cal-title" data-cal-title aria-label="เลือกปี">${esc(title)} ▾</button>
+      <button type="button" class="cal-nav" data-cal-shift="1" aria-label="เดือนถัดไป">›</button>
+    </div>
+    <div class="cal-week">${["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"].map((w) => `<span>${w}</span>`).join("")}</div>
+    <div class="cal-grid">${cells}</div>`;
+}
+
 function bindSearch() {
   let timer;
   const refresh = () => { clearTimeout(timer); timer = setTimeout(renderSearch, 150); };
   $("#diary-q").addEventListener("input", refresh);
-  $("#diary-date").addEventListener("change", renderSearch);
+  $("#diary-date").addEventListener("change", () => { updateDateLabel(); renderSearch(); });
+  $("#diary-date-btn").addEventListener("click", () => toggleCal());
+  $("#diary-cal").addEventListener("click", (e) => {
+    if (e.target.closest("[data-cal-title]")) {
+      calMode = "year";
+      calYearStart = calView.y - 5;
+      return renderCal();
+    }
+    const shift = e.target.closest("[data-cal-shift]");
+    if (shift) {
+      const step = Number(shift.dataset.calShift);
+      if (calMode === "year") {
+        calYearStart += step;
+      } else {
+        const t = new Date(Date.UTC(calView.y, calView.m + step, 1));
+        calView = { y: t.getUTCFullYear(), m: t.getUTCMonth() };
+      }
+      return renderCal();
+    }
+    const year = e.target.closest("[data-cal-year]");
+    if (year) {
+      calView.y = Number(year.dataset.calYear);
+      calMode = "day";
+      return renderCal();
+    }
+    const day = e.target.closest("[data-cal-day]");
+    if (day) {
+      $("#diary-date").value = day.dataset.calDay;
+      toggleCal(false);
+      $("#diary-date").dispatchEvent(new Event("change"));
+    }
+  });
   $("#diary-search-clear").addEventListener("click", () => {
     $("#diary-q").value = "";
     $("#diary-date").value = "";
+    toggleCal(false);
+    updateDateLabel();
     renderSearch();
     $("#diary-q").focus();
   });
